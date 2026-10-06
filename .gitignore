@@ -1,0 +1,54 @@
+# User-specific stuff
+.idea/
+.gigaide/
+
+
+# Gradle
+.gradle/
+/build/
+
+# IDE-specific files
+*.iml
+*.ipr
+*.iws
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Logs and databases
+*.log
+*.sql
+*.sqlite
+
+# Node.js
+node_modules/
+.next/
+
+# Python
+__pycache__
+*.pyc
+.pytest_cache
+
+#cursor
+.cursor/
+manifest.md
+
+.trash/
+
+# environment
+.venv/
+
+# secrets
+.env
+*.pem
+*.key
+credentials.json
+service-account*.json
+.aws/credentials
+.ssh/id_*
+
+# Project-local temp files and tool caches (scripts/dev/env.sh)
+.cache/
+
+

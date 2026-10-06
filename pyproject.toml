@@ -1,0 +1,15 @@
+[project]
+name = "catalog-agent"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.142.2",
+]
+
+[tool.pytest.ini_options]
+cache_dir = ".cache/pytest"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]
