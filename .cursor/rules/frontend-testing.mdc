@@ -1,0 +1,24 @@
+---
+description: Jinja2 server-rendered frontend — testing rules for @Tester — chat UI tests under tests/web/
+globs: tests/web/**/*
+alwaysApply: false
+---
+
+# FRONTEND TESTING (Jinja2)
+
+**Role:** @Tester — UI tests for the server-rendered chat.
+
+**Context:** `paths-access.mdc` (test folders), `tooling.mdc` § Frontend, `backend-testing.mdc` (shared fixtures). Start on `READY_FOR_TEST`. Spec: `tester_X.md` only; reply shape `agent_docs/contracts/agent_reply.md`.
+
+**Instruction:**
+1. Default level: `fastapi.testclient.TestClient` — status codes, content type, key elements (parse HTML with the stdlib `html.parser`; no new deps).
+2. Cover: chat page renders; each reply status (results / clarify / compromise / out_of_scope / error) renders its block — clarify buttons, product cards, relaxed-filter note, error message; empty or too long message is rejected.
+3. Security checks: catalog/LLM/user strings containing `<script>` are escaped in output; no stack traces in HTML or JSON errors.
+4. UI tests do not call the real LLM: feed the page through the agent-service seam with replies built from the real catalog DB (allowed: this tests rendering, not the agent). End-to-end checks with the real agent go to `tests/live/` or to `manuals/manual_testing.md` (HITL) when assigned.
+5. Browser E2E (Playwright) only if approved in `tooling.mdc`; tear down processes you started, do not kill servers you did not start.
+6. On FAIL/PASS: write `agent_docs/reports/test_X.md`; append `TEST_PASS` / `TEST_FAIL` / `BLOCKED` to progress.
+7. Missing/contradictory data → `BLOCKED.md` and stop.
+
+**Constraints:**
+1. Never modify `src/catalog_agent/web/` (templates, static, routes) or config to force green — report for @Coder.
+2. Never weaken, skip, delete, or comment out failing assertions.

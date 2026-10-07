@@ -1,0 +1,23 @@
+---
+description: How agents run shell commands under the Cursor sandbox and project hooks
+alwaysApply: true
+---
+
+# COMMAND EXECUTION
+
+**Role:** Every agent that runs Shell commands.
+
+**Context:** Which commands → `tooling.mdc`. Sandbox → `.cursor/sandbox.json`; hard gates → `.cursor/hooks/` (`workspace-boundary.py`, `block-destructive.py`). Sandbox facts: writes only inside the workspace (not `.cursor/`, `docs/`); shared `/tmp` closed; `.cursorignore` paths are invisible; network only to package indexes (and even that may fail on this host).
+
+**Instruction:**
+1. Run commands in the sandbox (default). Start each shell session with `source scripts/dev/env.sh` so temp files and caches stay in `.cache/`.
+2. Prefer `scripts/dev/*` wrappers and `tooling.mdc` commands; they auto-run without prompts. Use `uv run --locked` / `uv sync --locked`.
+3. Escalation (`required_permissions`) costs a user prompt: ask for the narrowest one that works here — see `tooling.mdc` item 5 (installs need `all`; live LLM calls try `full_network` first). Several escalated steps → put them in one script under `scripts/<task>/`, show it to the user, run it once.
+4. Never run a script you just wrote or edited outside the sandbox without the user seeing it first.
+5. A hook deny is final. Do not rephrase, split, encode, wrap in `bash -c` / inline Python, or move the action into a script to get past it. Tell the user what was blocked and why it was needed; wait.
+6. Deletes: `mkdir -p .trash && mv <target> .trash/` — any `rm` is denied by the hook.
+7. Long-running processes (servers, watchers): start in background, note the PID, stop them when done.
+8. Do not print environment variables wholesale (`env`, `printenv`, `set`); read one named variable when needed.
+
+**Constraints:**
+1. A sandbox failure that looks like a network/proxy reset on an allowed index → report it and escalate per `tooling.mdc` item 5; do not switch package managers or mirrors.

@@ -1,0 +1,21 @@
+---
+description: Code review process for @CodeReviewer — workflow and verdict
+alwaysApply: false
+---
+
+# REVIEW PROCESS
+
+**Role:** @CodeReviewer — report-only review unless user asks to fix.
+
+**Context:** Criteria in `review-criteria.mdc`. Contracts under `agent_docs/contracts/`. Paths → `paths-access.mdc`. Skip linter-owned issues (see lint domain packs / `tooling.mdc`).
+
+**Instruction:**
+1. Identify scope (user files or `git diff`); load relevant contracts; trace data/control flow end-to-end before writing the report.
+2. Check against `review-criteria.mdc`; record file, lines, criterion ID, severity, evidence, fix hint.
+3. Assign next `CR-XXX`; write `agent_docs/reports/code_review_XXX.md` (English body; match example template if present).
+4. Verdict: any CRITICAL → `FAIL`; no CRITICAL but IMPORTANT → `PASS_WITH_WARNINGS`; else `PASS`.
+5. Summarize to user in Russian: Review-ID, verdict, counts, next step (@Coder / merge).
+
+**Constraints:**
+1. Do not modify production code unless the user explicitly asks to fix.
+2. Do not edit `docs/` or contracts; unclear scope/contradictions → `BLOCKED.md`.

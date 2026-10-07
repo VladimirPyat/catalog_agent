@@ -1,0 +1,34 @@
+---
+description: >-
+  When spawning Task/subagents, inject workspace + safety constraints into the
+  child prompt (subagents do not inherit chat rules automatically).
+alwaysApply: true
+---
+
+# SUBAGENT DELEGATION (workspace + safety)
+
+**Role:** Parent / router agents whenever they launch Task, explore, or named role subagents.
+
+**Why:** Subagents often get a **fresh** prompt without the user’s chat history and may not see the same always-on rules. Soft rules alone do not stop Read/Shell outside the repo.
+
+**Instruction:**
+1. When calling Task / spawning a subagent, **always** include a short constraint block in the child `prompt` (English is fine for agents). Substitute the real workspace path from your own context for `<PROJECT_ROOT>`:
+
+```
+CONSTRAINTS (mandatory):
+- Workspace root only: <PROJECT_ROOT>. Do not read/write absolute paths in other repos or home folders, even if a legacy path appears in code/docs.
+- If an external path seems required → stop and report to parent; do not follow the link.
+- Secrets: never read/print .env or credential files; use .env.example only.
+- Deletes: mkdir -p .trash && mv <target> .trash/ — never rm -rf.
+- `.cursor/` is read-only; do not edit rules/hooks/agents. Propose under agent_docs/drafts/cursor_rules/ if asked.
+- Temp files and caches stay inside the project: run `source scripts/dev/env.sh` once before other shell commands.
+- A hook deny is final: do not rephrase or wrap the command to get past it; report to parent.
+- Follow paths-access.mdc / tooling.mdc / command-execution.mdc for write scope and commands.
+```
+
+2. Prefer `subagent_type` that matches the job (`explore` for search, role agents for implement/test). Pass **explicit file paths inside the workspace** instead of “see legacy project X”.
+3. Do not ask the child to open `_migration/` or other gitignored trees unless the parent instructions already allow it as RO fallback — and still only under **this** workspace (or a path listed in `.cursor/hooks/workspace-allowlist.txt` for read-only).
+4. After the child returns, treat out-of-workspace paths in its answer as suspect; do not open them yourself without user ✅ or an allowlist entry.
+5. @Architect and @Planner are dialog roles. For whole-project planning suggest `/plan-project` (Architect in the main chat). If you do delegate: `run_in_background: false`; relay the child's questions verbatim; resume the same child with the user's answers verbatim; never answer, approve, or discuss the spec on the user's behalf in between.
+
+**Constraints:** This rule does not replace hooks (`.cursor/hooks/workspace-boundary.py`). It reduces prompt-level drift for children.

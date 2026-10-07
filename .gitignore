@@ -2,11 +2,6 @@
 .idea/
 .gigaide/
 
-
-# Gradle
-.gradle/
-/build/
-
 # IDE-specific files
 *.iml
 *.ipr
@@ -16,31 +11,36 @@
 .DS_Store
 Thumbs.db
 
-# Logs and databases
+# Logs and databases (DB file lives in data/db/catalog.db)
 *.log
 *.sql
 *.sqlite
-
-# Node.js
-node_modules/
-.next/
+*.sqlite3
+*.db
 
 # Python
 __pycache__
 *.pyc
 .pytest_cache
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 
-#cursor
-.cursor/
+# Cursor: .cursor/ is versioned (rules, hooks, agents); only local state is ignored
+.cursor/indexing.db
+.cursor/*.tmp
 manifest.md
 
+# Environment and removals
 .trash/
-
-# environment
 .venv/
+_migration/
 
-# secrets
+# Secrets (never weaken)
 .env
+.env.*
+!.env.example
 *.pem
 *.key
 credentials.json
@@ -51,4 +51,17 @@ service-account*.json
 # Project-local temp files and tool caches (scripts/dev/env.sh)
 .cache/
 
+# Generated / runtime data
+data/db/
+data/taxonomy/
+data/traces/
+data/tmp/
+data/catalog_ready/reports/
+data/eval/raw/
+data/eval/work/
+data/eval/results/
 
+# Large model weights (local LLM, post-MVP)
+models/*
+!models/.gitkeep
+!models/README.md

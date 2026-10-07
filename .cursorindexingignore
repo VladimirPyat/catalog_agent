@@ -1,0 +1,22 @@
+# Indexing only (files stay readable). Large or generated content agents rarely need to search.
+.venv/
+.cache/
+.trash/
+_migration/
+
+# Binary price lists (read via scripts, not via search)
+docs/*.xls
+docs/*.xlsx
+
+# Generated / runtime data
+data/db/
+data/taxonomy/
+data/traces/
+data/tmp/
+data/catalog_ready/reports/
+data/eval/raw/
+data/eval/work/
+data/eval/results/
+
+# Local model weights
+models/

@@ -1,0 +1,25 @@
+---
+description: Python backend — testing rules for @Tester — pytest under tests/ (offline by default, live LLM tests marked)
+globs: tests/**/*,**/test_*.py
+alwaysApply: false
+---
+
+# BACKEND TESTING
+
+**Role:** @Tester — write/run backend tests.
+
+**Context:** `paths-access.mdc` (test folders), `tooling.mdc` (test commands, network permissions). Start when progress status is `READY_FOR_TEST`. Spec: `agent_docs/instructions/tester_X.md` only.
+
+**Instruction:**
+1. Own `tests/` write scope only; map cases to `[TEST-ID]` when provided; cover happy path and specified edges.
+2. Prefer real data over synthetic mocks: catalog tests run on the real price-list-derived CSV/DB or on fixtures cut from it (`tests/fixtures/`).
+3. Offline by default. Tests that call a real LLM API go to `tests/live/` with `@pytest.mark.live`; no stubbed or recorded LLM responses stand in for the agent (masterplan D-023). Run live tests per `tooling.mdc` item 5.
+4. Every stage ends with tests proving its module works on real data (masterplan § Stages); a check that cannot fail is not a test.
+5. Run test commands from `tooling.mdc` unless instructions override; capture exit codes and assertion diffs.
+6. On FAIL/PASS: write `agent_docs/reports/test_X.md` (expected vs actual, required @Coder action).
+7. Append `TEST_PASS` / `TEST_FAIL` / `BLOCKED` to `agent_docs/progress/stage_X.md` (append-only).
+8. Contradictory requirements or missing data → `agent_docs/reports/BLOCKED.md` and stop.
+
+**Constraints:**
+1. Never modify `src/`, `dev/` or app config to make tests pass — report for @Coder.
+2. Never weaken, skip, delete, or comment out failing assertions to get green.

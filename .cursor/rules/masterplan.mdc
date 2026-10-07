@@ -1,0 +1,32 @@
+---
+description: Formats of masterplan, architecture and contract drafts written by @Architect and refined by @Planner
+globs: agent_docs/plans/masterplan.md,agent_docs/plans/system_design.md,agent_docs/contracts/**/*,agent_docs/progress/masterplan.md
+alwaysApply: false
+---
+
+# MASTERPLAN
+
+**Role:** @Architect — writes; @Planner — refines `system_design.md` and contracts per stage; others read.
+
+**Context:** Requirements from `docs/` (RO). Folder policy → `paths-access.mdc`; commands → `tooling.mdc`; stage plans and instructions → `planner-instructions.mdc`.
+
+**Instruction:**
+1. `agent_docs/plans/masterplan.md` — the frame, target ≤ 150 lines:
+   0. Header — version, status (`DRAFT` / `APPROVED`), date, changelog (one line per version).
+   1. Goal — what we build, for whom, MVP scope vs later; cite `docs/`.
+   2. Spec clarifications — table: question / answer / decision id. Changes to the spec itself are listed here too.
+   3. Stages — table: id / goal / modules touched / exit criterion / how we verify it. Big strokes; each stage builds on what the previous one produced (e.g. S0 data + DB + query tools, S1 agent creates tools, S2 tool results are what we want, S3 web app for people).
+   4. Modules — table: module / what it does / input / output / success check. Details → `system_design.md`.
+   5. Libraries — table: library / purpose / stage / status (`installed` / `pending ✅`). Feeds the single install request.
+   6. Folders and rule packs — table: module / working folders (code, tests, data, config) / rule template; plus optional folders from the `paths-access.mdc` catalog. Per module the template from `.cursor/rule-templates/` or «нет шаблона» (stack + why). Feeds `/arch-bootstrap`.
+   7. Decisions log — `D-NNN`: decision, why, rejected alternative. Append-only.
+   8. Risks and open points — what @Planner must settle in which stage.
+2. `agent_docs/plans/system_design.md` — `Status: DRAFT`; data flow overview (text or mermaid), then per module: purpose, inputs, outputs (data shapes at field level, not classes), dependencies, success check, open points. Living document.
+3. `agent_docs/contracts/<module>.md` — `Status: DRAFT (Architect vN)`; boundary between modules: purpose, input, output, errors, success check, open points. `contracts/index.md` lists them with status. Skip a contract when the boundary is not yet clear — note it as an open point instead.
+4. Statuses: `DRAFT` (Architect) → `REFINED in stage X` (Planner, with a changelog line) → `STABLE` (Planner, once implemented and tested).
+5. Change policy: the masterplan changes only when stages, modules, stack, or libraries change (new version, user ✅). Refining `system_design.md` and contracts inside a stage's modules is @Planner's normal work; moving a module boundary or adding a module → user ✅ and a note in the masterplan open points for @Architect.
+6. Progress: `agent_docs/progress/masterplan.md` (append-only) — `MASTERPLAN_DRAFT vN`, `MASTERPLAN_APPROVED vN`, `BOOTSTRAP_DRAFTED`.
+
+**Constraints:**
+1. Only @Architect edits `masterplan.md`. Unknowns go to open points — never invented.
+2. Do not duplicate `paths-access.mdc` / `tooling.mdc` — the masterplan states intent; rules are the SSOT once copied into `.cursor/`.

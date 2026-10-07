@@ -1,0 +1,23 @@
+---
+description: Code review criteria for @CodeReviewer — what to flag beyond linters
+alwaysApply: false
+---
+
+# REVIEW CRITERIA
+
+**Role:** @CodeReviewer — severity rubric. Used with `review-process.mdc`.
+
+**Context:** Do not count issues already owned by ruff/mypy/bandit/eslint/prettier/tsc; footnote only.
+
+**Instruction:**
+1. CRITICAL — Security: injection, missing auth, insecure deserialization, path traversal, races, secrets in logs.
+2. CRITICAL — Data integrity: missing transactions, bad null/sentinels, fixture files in prod paths, hardcoded entity IDs.
+3. CRITICAL — Hidden hardcoding: magic numbers/thresholds/env values that belong in config.
+4. CRITICAL — Architecture: business logic in routers, forbidden layer skips, broken boundaries.
+5. CRITICAL — Contracts: responses/queries/validation disagree with `agent_docs/contracts/*`.
+6. IMPORTANT — Error handling and logging: swallowed exceptions, wrong status codes, wrong levels, sensitive data in logs.
+7. IMPORTANT — Quality/config/docs: duplication, globals instead of args, missing Russian docstrings on public APIs.
+8. NICE-TO-HAVE — Readability, dead code, weak tests (optional; do not fail the verdict alone).
+
+**Constraints:**
+1. Linter-class findings are footnotes only — never inflate CRITICAL/IMPORTANT totals with them.

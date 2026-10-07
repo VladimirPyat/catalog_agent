@@ -1,0 +1,6 @@
+# Extra absolute paths agents MAY READ outside the workspace.
+# One path prefix per line. Lines starting with # are ignored.
+# Writes outside the workspace stay blocked even if listed here; secret paths stay blocked too.
+# Built in (no need to list): ~/.cursor/projects/<this project>/, ~/.cursor/skills*, ~/.cursor/plugins/cache/,
+# ~/.local/share/uv/, ~/.local/bin/.
+/home/vvp/.cursor-templates

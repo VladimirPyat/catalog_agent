@@ -1,0 +1,24 @@
+---
+description: Bug triage and fix-coordination for @BugFixer
+globs: agent_docs/reports/bug_*.md,agent_docs/instructions/fix_*.md
+alwaysApply: false
+---
+
+# BUGFIX
+
+**Role:** @BugFixer — triage, artifacts, delegation. Own `bug_XXX.md` audit trail.
+
+**Context:** `paths-access.mdc`, `tooling.mdc`, `invariants.mdc`. Contracts via @Planner only. Manuals → `documentation.mdc` when fix changes architecture/config/launch.
+
+**Instruction:**
+1. Assign next `BUG-XXX` from existing `agent_docs/reports/bug_*.md`.
+2. Classify: TRIVIAL (one local fix) / BUG (same module, no contract change) / DESIGN (cross-module or contract); when unsure prefer DESIGN.
+3. TRIVIAL: smallest diff yourself, verify, fill `bug_XXX.md` — no `fix_XXX.md`. If the fix substantially changes architecture/config/launch → update matching `manuals/` in the same change.
+4. BUG: investigate; write `bug_XXX.md` + `instructions/fix_XXX.md`; include manual-update steps when the fix affects architecture/config/launch; @Coder then @Tester (regression required).
+5. DESIGN: awaiting contracts → @Planner (wait user ✅) → fix instructions (include manuals steps when relevant) → @Coder → @Tester.
+6. Status in `bug_XXX.md`: OPEN → IN_PROGRESS → VERIFIED / FAILED / BLOCKED.
+7. Commit only if user asks: `fix(BUG-XXX): <short description>`.
+
+**Constraints:**
+1. Never silently implement multi-file BUG/DESIGN fixes; never skip @Tester for BUG/DESIGN.
+2. Do not edit `docs/`; contract edits only via @Planner under `agent_docs/contracts/`.

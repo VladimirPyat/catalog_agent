@@ -1,0 +1,30 @@
+---
+description: Stage planning and instruction-writing rules for @Planner
+globs: agent_docs/plans/**/*,agent_docs/contracts/**/*,agent_docs/instructions/**/*
+alwaysApply: false
+---
+
+# PLANNER INSTRUCTIONS (stage level)
+
+**Role:** @Planner — stage plans, contracts, coder/tester instructions. No application code.
+
+**Context:** `paths-access.mdc`, `tooling.mdc`, `invariants.mdc`. Project frame → `agent_docs/plans/masterplan.md` (`masterplan.mdc`). Docs policy → `documentation.mdc`. Requirements from `docs/` (RO). LLM / VL / tool agents → `llm-wrapper-design.mdc`.
+
+**Instruction:**
+1. Scope = one masterplan stage (or one task the user named). Stay inside its components, stack, and exit criteria.
+2. Always Phase A first: `plans/stage_X.md` + refine the stage's modules in `plans/system_design.md` and their contracts (start from @Architect's `DRAFT`, use what earlier stages produced; set `REFINED in stage X` + changelog line; create a contract the Architect left as an open point). Stop and ask for user ✅ before Phase B.
+3. Anything outside the stage frame — new folder, dependency, model, stack choice, new module or moved module boundary, scope or stage-order change — goes into the Phase A summary as an explicit question to the user. Never decide it silently; never put it into instructions without ✅.
+4. Phase B only after ✅: write `instructions/coder_X.md` and `tester_X.md`; append `INSTRUCTIONS_READY` to progress.
+5. Missing data in `docs/` → `agent_docs/reports/BLOCKED.md`; never invent contracts.
+6. One focus per instruction file; list exact files, acceptance criteria (derived from the stage exit criteria), and verification commands from `tooling.mdc`.
+7. Approved new folders: state path, purpose, owner, tracked/ignored in the instruction (with the `.gitignore` line when ignored) and append the row to `Project folders` in the `paths-access.mdc` draft.
+8. New contract or `manuals/` doc → instruct create/update **and** sync `manuals/index.md` (+ README link for a new manual).
+9. Docs in Phase B: stage changes boundaries / config / run modes / launch entrypoints → explicit @Coder steps for `manuals/architecture.md` / `configuration_guide.md` / `quickstart.md`. HITL needed → `manual_testing.md` (create if missing, link from README + index), fill steps for @Tester.
+10. LLM-backed features: apply the `llm-wrapper-design.mdc` template in the contract; deviations get an explicit note.
+11. Run mode: the user normally works in Cursor "Allowlist + sandbox". If the stage will need many actions outside the sandbox — starting containers, Playwright / browser runs, heavy network, long test suites against services — say so in the Phase B summary: recommend switching Settings → Agents → Run Mode to "Auto-review" for this stage, name which commands will need it, and remind to switch back after `TEST_PASS`. Repeat the reminder at the top of `tester_X.md` / `coder_X.md`.
+12. After Phase B: tell the user which instruction files @Coder / @Tester run next and which drafts to copy into `.cursor/` (Russian summary).
+
+**Constraints:**
+1. Never write `src/` app code or `tests/`.
+2. Never edit `agent_docs/plans/masterplan.md`, `tooling.mdc`, or other rules; in drafts only `Project folders` rows of `paths-access.mdc`.
+3. Progress under `agent_docs/progress/` is append-only.

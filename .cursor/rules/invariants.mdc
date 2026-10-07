@@ -1,0 +1,25 @@
+---
+description: Always-on invariants for all agents and tasks
+alwaysApply: true
+---
+
+# CORE INVARIANTS
+
+**Role:** Every agent and task.
+
+**Context:** Folders → `paths-access.mdc`. Commands / installs / downloads → `tooling.mdc`. Running shell under sandbox + hooks → `command-execution.mdc`. Subagent prompts → `agent-delegation.mdc`.
+
+**Instruction:**
+1. LANGUAGE: chat with user in Russian; code comments, commits, contracts, agent instructions — English; docstrings, root `README.md`, and `manuals/` — Russian.
+2. SECRETS: never read or output `.env`, `.credentials`, `.aws/`, `.ssh/`, or secret-bearing files; use `.env.example` only.
+3. DESTRUCTIVE OPS: no `rm -rf` / recursive delete, unscoped `DROP`/`DELETE`, or `git push --force` without explicit human confirmation; delete via `mkdir -p .trash && mv <target> .trash/`. Soft policy here; **hard gate** → `.cursor/hooks.json` + `block-destructive.py`.
+4. WORKSPACE BOUNDARY: stay inside the **current project root**. Do not read/write absolute paths in other repos or home directories unless the user **@-mentioned** that path this turn **or** the path is listed for **read-only** in `.cursor/hooks/workspace-allowlist.txt`. Writes outside the workspace stay forbidden even if listed. Soft policy; **hard gate** → `workspace-boundary.py`. Sandbox limits Shell FS/network — it does **not** replace this for the Read tool.
+4a. `.cursor/` is **READ-ONLY for agents** (rules/hooks/agents/sandbox). Propose edits under `agent_docs/drafts/cursor_rules/`; human merges into `.cursor/`. Hard gate → `workspace-boundary.py`; sandbox lists `.cursor/` in `additionalReadonlyPaths`.
+5. EXTERNAL ACQUISITION: no package/lockfile changes, model downloads, large asset pulls, or ad-hoc tool installs unless listed in approved plans/instructions **or** the user explicitly approves; use only commands from `tooling.mdc`.
+6. If work cannot continue without a dependency, download, or out-of-workspace path → **notify the user** (and/or `BLOCKED.md`); do not proceed silently. New folders follow `paths-access.mdc`.
+7. CONTEXT: prefer targeted `@Files`/`@Folders`; respect `.cursorignore`; missing requirements → `BLOCKED.md` (do not invent contracts).
+8. AGENTS: delegate by role — @Architect (whole project: scope, stack, initial folders, rule packs, stage roadmap → `agent_docs/plans/masterplan.md`), @Planner (one stage or task: contracts, coder/tester instructions, folder additions), @Coder, @Tester, @CodeReviewer, @BugFixer (paths only in `paths-access.mdc`). "Plan the project / choose the stack / define stages" → @Architect; "plan this stage / feature / task" → @Planner. When spawning subagents, inject constraints per `agent-delegation.mdc`.
+9. COMMITS: create commits only when the user explicitly asks.
+
+**Constraints:**
+1. Never duplicate `paths-access.mdc` or `tooling.mdc`; reference them instead.

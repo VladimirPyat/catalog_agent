@@ -1,0 +1,132 @@
+---
+description: SSOT for folder policy and ownership — mandatory folders, optional catalog, project folders
+alwaysApply: true
+---
+
+# PATHS ACCESS (SSOT)
+
+**Role:** All agents. Single source of truth for folder policy, write ownership, and the project folder map.
+
+**Context:** Items 1–7 are the stable policy. The `Project folders` section is project-specific: written by `/arch-bootstrap` from the masterplan, extended by @Planner after user ✅. Edits to this file: propose under `agent_docs/drafts/cursor_rules/rules/paths-access.mdc`; human copies into `.cursor/rules/`. Other rules reference this file — do not copy.
+
+**Instruction:**
+1. Read-only for all agents: `docs/` (requirements), `.cursor/` (rules, hooks, agents, sandbox; hard gate `workspace-boundary.py`), `_migration/` if present (fallback only when an artifact is missing from the permanent tree).
+2. `agent_docs/` ownership:
+ - `plans/masterplan.md` — @Architect.
+ - `plans/system_design.md`, `contracts/` — created DRAFT by @Architect; refined per stage by @Planner (`masterplan.mdc`).
+ - `plans/stage_*.md`, `instructions/` — @Planner.
+ - `drafts/cursor_rules/` — @Architect (via `arch-bootstrap`); @Planner drafts stage domain rules there and may append rows to `Project folders` in the `paths-access.mdc` draft.
+ - `drafts/` (other files) — research notes for the user (e.g. `eval_query_samples.md`); writer named by the task.
+ - `progress/` — APPEND-ONLY for all roles; never overwrite history.
+ - `reports/` — producing role: `test_*` @Tester, `code_review_*` @CodeReviewer, `bug_*` @BugFixer, `BLOCKED.md` any.
+3. Mandatory folders — exist in every project, created on first use:
+
+ | Folder | Purpose | Writer | Git |
+ |---|---|---|---|
+ | `src/` | application code | @Coder | tracked |
+ | `tests/` | automated tests | @Tester | tracked |
+ | `config/` | app configs, no secrets | @Coder | tracked |
+ | `scripts/` | one-off and pipeline scripts | @Coder | tracked |
+ | `scripts/dev/` | safe dev wrappers (env, test, lint, check): no DB writes, downloads, or deletes | @Coder | tracked |
+ | `data/` | inputs, fixtures, samples; raw/large subfolders per `Project folders` | per `Project folders` | per `Project folders` |
+ | `manuals/` | human docs (`documentation.mdc`) | per `documentation.mdc` | tracked |
+ | `agent_docs/` | agent artifacts (item 2) | per item 2 | tracked |
+ | `.venv/` | uv-managed environment | `uv` only | ignored |
+ | `.cache/` | temp files and tool caches (`scripts/dev/env.sh`) | tools | ignored |
+ | `.trash/` | removals (`mv` instead of delete) | any | ignored |
+
+4. Optional catalog — used only when listed in `Project folders`:
+
+ | Folder | Purpose | Git |
+ |---|---|---|
+ | `alembic/` | DB migrations | tracked |
+ | `models/` | ML weights, checkpoints, exported artifacts | ignored (keep `.gitkeep` / README) |
+ | `static/` | files served by the app at runtime (UI assets may live under `src/<app>/static/` instead) | per project |
+ | `notebooks/` | exploration; never imported by `src/` | tracked, outputs stripped |
+ | `deploy/` | Dockerfiles, compose overrides, infra configs | tracked |
+
+ Naming: `models/` means ML artifacts only. Pydantic / DTO classes live in `schemas` modules (`src/**/schemas/` or `schemas.py`); ORM tables in `orm` / `db` modules — never in a folder named `models`.
+5. New folders:
+ - Subfolders inside a tree you own (`src/<pkg>/…`, `tests/unit/…`, `scripts/<task>/…`) — create freely.
+ - Optional-catalog or new top-level folder, or a subtree with a different owner — @Planner asks the user; after ✅ names it in the instruction (path, purpose, owner, tracked/ignored) and appends a row to `Project folders` in the draft. Until the human merges the draft, the instruction is the authority for that folder.
+ - Runtime / generated folders (caches, outputs, logs) — @Coder may create when needed; prefer `.cache/` or `data/tmp/`.
+6. Ignore-files duty — whoever creates a folder (usually @Coder; @Tester for test artifacts such as reports, traces, browser caches) updates in the same change:
+ - `.gitignore` — generated, large, binary, or secret-bearing content. Never weaken secret ignores.
+ - `.cursorindexingignore` — large or generated content agents never need to search (`.venv/`, `.cache/`, raw `data/`, `models/`, reports). Indexing only; files stay readable.
+ - `.cursorignore` — human-only (Cursor write-protects it). It masks paths as unreadable AND unwritable inside the agent sandbox, so it is for secrets only; never add working folders (`.venv/`, `.cache/`, `.trash/`, `data/`) there. Need a change → ask the user.
+7. Forbidden to read/output: `.env`, `.credentials`, `.aws/`, `.ssh/`, and other secret-bearing paths (see `invariants.mdc`).
+
+## Project folders
+
+<!-- Filled by /arch-bootstrap from agent_docs/plans/masterplan.md v3 (section 6, D-024). Rows: path | purpose | writer | git. -->
+
+Layout: `src/catalog_agent/` is the runtime package shipped in the Docker image. `dev/` holds development-only Python code (catalog build, eval): it may import `catalog_agent.*`, but nothing under `src/` imports `dev`, and `dev/` is never shipped. Shell wrappers stay in `scripts/dev/`.
+
+**Runtime code (`src/catalog_agent/`, shipped)**
+
+| Folder | Purpose | Writer | Git |
+|---|---|---|---|
+| `src/catalog_agent/core/` | settings (`DATABASE_URL`, provider keys from env), YAML config loading, logging | @Coder | tracked |
+| `src/catalog_agent/db/` | ORM tables, engine/session (shared with `dev/`) | @Coder | tracked |
+| `src/catalog_agent/catalog/` | taxonomy loader + filter validator, executor (agent tools) | @Coder | tracked |
+| `src/catalog_agent/llm/` | provider client interface + OpenAI-compatible implementation | @Coder | tracked |
+| `src/catalog_agent/llm/prompts/` | versioned prompt files (no prompts in code) | @Coder | tracked |
+| `src/catalog_agent/agent/` | tool loop, dialog state, reply, JSONL trace writer | @Coder | tracked |
+| `src/catalog_agent/api/` | FastAPI app, routes (`/v1/chat`, `/health`) | @Coder | tracked |
+| `src/catalog_agent/web/templates/` | Jinja2 templates | @Coder | tracked |
+| `src/catalog_agent/web/static/` | plain CSS + vanilla JS (ES modules) | @Coder | tracked |
+| `alembic/` | DB migrations (optional catalog) | @Coder | tracked |
+
+**Development-only code (`dev/`, not shipped)**
+
+| Folder | Purpose | Writer | Git |
+|---|---|---|---|
+| `dev/` | development-only Python packages; run as `uv run python -m dev.<pkg>…` | @Coder | tracked |
+| `dev/catalog_build/` | price list → CSV → attribute extraction → DB import → `taxonomy.json` build | @Coder | tracked |
+| `dev/eval/` | eval dataset tools (normalize, pre-label, review export/apply, freeze), runner, metrics, mutation check | @Coder | tracked |
+
+**Config (`config/`)**
+
+| Folder | Purpose | Writer | Git |
+|---|---|---|---|
+| `config/categories/` | one YAML bundle per category: attributes, extraction rules, thresholds, synonyms (runtime + dev) | @Coder | tracked |
+| `config/llm/` | provider registry + per-task configs (provider, model, params); no keys | @Coder | tracked |
+| `config/price_lists/` | price-list layout profiles + section→category map (dev only) | @Coder | tracked |
+
+**Data (`data/`)**
+
+| Folder | Purpose | Writer | Git |
+|---|---|---|---|
+| `data/catalog_ready/` | per-category CSV from the price list (contract `catalog_csv`) | `dev/catalog_build` | tracked |
+| `data/catalog_ready/reports/` | prep / extraction / coverage / unparsed reports | `dev/catalog_build` | ignored |
+| `data/db/` | `catalog.db` (never `*.sqlite`/`*.sql` — masked by `.cursorignore`) | `dev/catalog_build`, alembic | ignored |
+| `data/taxonomy/` | generated `taxonomy.json` + hash | `dev/catalog_build` | ignored |
+| `data/traces/` | JSONL turn traces of the agent | runtime | ignored |
+| `data/eval/dataset/` | frozen versioned eval datasets (`v1/…`) | `dev/eval` + user review | tracked |
+| `data/eval/raw/` | raw third-party queries collected by the user | user | ignored |
+| `data/eval/work/` | labeling intermediates (normalized, pre-labeled, review sheets) | `dev/eval` | ignored |
+| `data/eval/results/` | eval run outputs and reports | `dev/eval` | ignored |
+| `data/tmp/` | scratch outputs | tools | ignored |
+
+**Tests (`tests/`)**
+
+| Folder | Purpose | Writer | Git |
+|---|---|---|---|
+| `tests/unit/` | offline: extraction, validator, executor, state ops, scorer + mutation check | @Tester | tracked |
+| `tests/integration/` | offline: CSV → DB import, taxonomy build, reachability on the real DB | @Tester | tracked |
+| `tests/live/` | real LLM API (`@pytest.mark.live`): provider smoke, agent on simple queries | @Tester | tracked |
+| `tests/web/` | FastAPI TestClient for api + web | @Tester | tracked |
+| `tests/fixtures/` | golden rows per category, small sample price-list slices, query lists | @Tester | tracked |
+
+**Inputs (read-only)**
+
+| Folder | Purpose | Writer | Git |
+|---|---|---|---|
+| `docs/` | spec + source price lists (`1sm_price.xlsx`, 2018 `.xls` example) | human | tracked |
+
+Not used: `models/` (until local LLM, post-MVP), `notebooks/`, `deploy/`, root `static/`.
+
+**Constraints:**
+1. Write only where this file (or a current instruction per item 5) grants your role; anything else → ask the user / `BLOCKED.md`, do not mkdir first.
+2. `Project folders` cannot override items 1, 2, 6, 7.
+3. `src/catalog_agent/` never imports from `dev/`, `tests/` or `scripts/`.

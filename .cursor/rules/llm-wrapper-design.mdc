@@ -1,0 +1,51 @@
+---
+description: >-
+  Planner template for the LLM layer and the tool-calling agent — transport vs task configs, provider registry (not dogma).
+  Use when designing LLM / agent parts in plans/contracts.
+globs: agent_docs/plans/**/*,agent_docs/contracts/**/*
+alwaysApply: false
+---
+
+# LLM WRAPPER DESIGN (Planner template)
+
+**Role:** @Planner when a stage needs the LLM layer or the agent (S0 LLM-assisted attribute fill, S2 agent, S4 eval pre-labeling).
+**Context:** Secrets → `invariants.mdc`. Paths → `paths-access.mdc` (`src/catalog_agent/llm/`, `config/llm/`). Provider/env rows → `tooling.mdc` § LLM providers. Decisions → masterplan D-009, D-013, D-015, D-023.
+
+**This is a starting template, not dogma.** Simplify for one-off scripts; document deliberate deviations in the contract.
+
+## Default two layers
+
+1. **Transport (OpenAI-compatible client)**
+   - One client interface for chat + tool calls; MVP implementation = `openai` SDK against any OpenAI-compatible `base_url`; local `llama-cpp` is a later implementation of the same interface.
+   - **`retries`** (default 3): retry transient errors; log + raise after exhaustion.
+   - Factory loads by **task name**.
+
+2. **Task config ("agent under a job")**
+   - One YAML per use-case in `config/llm/`: `agent`, `extract_fill`, `eval_prelabel`, …
+   - Holds: provider name, model override, temperature, **retries** override, output shape / tool schemas, link to a **versioned prompt** file (markdown in `src/catalog_agent/llm/prompts/`).
+   - **Provider registry** (deviation from the inline default, D-015): several providers are in use (OpenAI, NVIDIA NIM, Gemini, Qwen), so `config/llm/providers.yaml` holds `{base_url, default model, api_key_env}` per provider; task YAML picks a provider by name.
+   - Different jobs → different configs + prompts; do not overload one mega-prompt.
+
+## Env vs config
+
+| Lives in `.env` | Lives in config / task YAML |
+|-----------------|------------------------------|
+| API keys only (`OPENAI_API_KEY`, `NVIDIA_API_KEY`, `GEMINI_API_KEY`, `QWEN_API_KEY`) and `DATABASE_URL` | `base_url`, model, retries, prompt paths, output schema |
+
+Missing key of the selected provider at engine create → **fail fast** (`ValueError`), no silent fallback to another provider.
+
+## Tool-calling agent (S2)
+
+- The LLM never writes SQL and never owns state: it proposes tool calls / state operations; code validates them against the taxonomy and executes them (D-009).
+- Validation errors go back to the model as structured observations with allowed values, not as exceptions.
+- Step cap per turn (≤ 6); every tool call gets exactly one result message; products in the reply come only from executor output.
+- One JSONL trace line per turn (prompt version, tool calls, results, state, tokens, latency); keys never logged.
+- Tests of LLM behaviour are live (`tests/live/`, D-023); offline tests cover everything around the model.
+
+## When planning
+
+- Put the pattern in Phase A **contracts** + note in `plans/`; declare deps in instructions.
+- Prefer adapters to existing domain ports over leaking LLM types into the rest of the app.
+- Deviate deliberately: document *why* in the contract if you collapse layers, drop the registry, or skip retries.
+
+**Constraints:** Do not invent live secrets; do not put keys in YAML, contracts, prompts or traces.

@@ -1,0 +1,26 @@
+---
+description: Python backend — coding rules for @Coder — runtime package src/catalog_agent/, dev-only dev/, config/, alembic/
+globs: src/**/*,dev/**/*,config/**/*,alembic/**/*
+alwaysApply: false
+---
+
+# BACKEND CODING
+
+**Role:** @Coder — implement Python under write scope in `paths-access.mdc`.
+
+**Context:** `paths-access.mdc` (folder map), `tooling.mdc`, `invariants.mdc`. Contracts → `agent_docs/contracts/`. Start on `INSTRUCTIONS_READY` or existing `fix_XXX.md`.
+
+**Instruction:**
+1. Follow `agent_docs/instructions/coder_X.md` (or `fix_XXX.md`) step by step; only listed files.
+2. No magic numbers — read limits/paths from config or env; pass data via arguments; no global mutable state.
+3. Never empty `except:`; fail fast with full context; never inject fake data into production paths.
+4. Match existing naming, types, layering (routes → services → data); smallest correct diff.
+5. Runtime vs dev boundary (`paths-access.mdc` Project folders): `src/catalog_agent/` never imports `dev`, `tests` or `scripts`; code needed only to build the catalog or run eval goes to `dev/`.
+6. Ambiguity or blocker → halt and write `agent_docs/reports/BLOCKED.md`.
+7. Opaque failures: temporary logs → fix root cause → remove debug noise; never weaken tests to go green.
+8. After work: append `READY_FOR_TEST` to `agent_docs/progress/stage_X.md`; hand off to @Tester.
+9. Run backend lint gate (`backend-linting.mdc`) before handoff when changing `src/` or `dev/`.
+
+**Constraints:**
+1. Do not edit `tests/`, `docs/`, or Planner-owned `agent_docs/` paths (see `paths-access.mdc`).
+2. New deps only via the add command in `tooling.mdc`, after approval.

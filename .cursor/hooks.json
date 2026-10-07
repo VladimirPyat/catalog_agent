@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeShellExecution": [
+      {
+        "command": "python3 .cursor/hooks/block-destructive.py",
+        "failClosed": true
+      },
+      {
+        "command": "python3 .cursor/hooks/workspace-boundary.py",
+        "failClosed": true
+      }
+    ],
+    "beforeReadFile": [
+      {
+        "command": "python3 .cursor/hooks/workspace-boundary.py",
+        "failClosed": true
+      }
+    ],
+    "preToolUse": [
+      {
+        "command": "python3 .cursor/hooks/block-destructive.py",
+        "matcher": "Delete",
+        "failClosed": true
+      },
+      {
+        "command": "python3 .cursor/hooks/workspace-boundary.py",
+        "matcher": "Read|Grep|Glob|Write|StrReplace|Delete|EditNotebook",
+        "failClosed": true
+      }
+    ]
+  }
+}

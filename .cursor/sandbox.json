@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "type": "workspace_readwrite",
+  "disableTmpWrite": true,
+  "additionalReadonlyPaths": [
+    ".env",
+    "credentials*.*",
+    ".aws/",
+    ".ssh/",
+    "docs/",
+    ".cursor/"
+  ],
+  "networkPolicy": {
+    "default": "deny",
+    "allow": ["pypi.org", "*.pythonhosted.org"]
+  }
+}

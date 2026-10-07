@@ -1,0 +1,37 @@
+---
+description: >-
+  Human-facing docs policy (README + manuals/). Request when bootstrapping
+  manuals, assigning doc updates, or editing architecture/configuration/quickstart/manual_testing.
+alwaysApply: false
+---
+
+# DOCUMENTATION (manuals + README)
+
+**Role:** Policy for human-facing docs. Apply on request / when a role edits docs.
+
+**Context:** Paths → `paths-access.mdc`. Language → `invariants.mdc` (README + `manuals/` = Russian). Sync leftover drift → `/docs-create-diff`.
+
+**Catalog**
+| Path | Required | Create | Fill / update |
+|------|----------|--------|----------------|
+| `README.md` (repo root) | yes | @Architect once | @Architect / @Planner (links/TOC) |
+| `.gitignore` | yes | @Architect once (if missing) | creator of an ignored folder (`paths-access.mdc` item 6) |
+| `.cursorindexingignore` | yes | @Architect once (if missing) | creator of a large / generated folder (`paths-access.mdc` item 6) |
+| `manuals/index.md` | yes | @Architect once | keep in sync with TOC |
+| `manuals/architecture.md` | yes (stub OK) | @Architect once | @Coder / @BugFixer |
+| `manuals/configuration_guide.md` | yes (stub OK) | @Architect once | @Coder / @BugFixer |
+| `manuals/quickstart.md` | yes (stub OK) | @Architect once | @Coder / @BugFixer |
+| `manuals/manual_testing.md` | optional | @Planner when HITL needed | @Tester |
+
+**Instruction:**
+1. Bootstrap (`/arch-bootstrap` step `docs`, after masterplan ✅): create root `README.md` (short project blurb + links), required `manuals/` stubs + `index.md`, and a baseline `.gitignore` if absent (mandatory ignored folders from `paths-access.mdc` + ignored rows of `Project folders`: `.venv/`, `.cache/`, `.trash/`, caches, secrets, large `data/` / `models/` contents, IDE, `_migration/` as needed — never weaken secret ignores) and a baseline `.cursorindexingignore` (`.venv/`, `.cache/`, `.trash/`, large `data/` / `models/`). Never touch `.cursorignore` (human-only, secrets only). Stubs = title + purpose + section skeleton — no invented runtime detail.
+2. Phase B (@Planner): if the stage changes system boundaries, config/run modes, or deploy entrypoints → add explicit steps in `coder_X.md` / `fix_XXX.md` to update the matching manual + `index.md` if needed. If testing needs human input, manual checks, or interactive/browser HITL → create `manual_testing.md` (if missing), link it from README + index, and assign fill steps in `tester_X.md`.
+3. @Coder / @BugFixer (TRIVIAL self-fix or via fix instructions): update manuals when implementing substantial change — new service/layer/pipeline stage → `architecture.md`; new key/profile/run mode → `configuration_guide.md`; new/changed launch/deploy entrypoints (Docker, compose, run scripts) → `quickstart.md`. Prefer Planner-assigned steps; if the diff clearly hits a trigger and instructions omitted docs → update anyway and note in handoff.
+4. @Tester: write concrete HITL steps only in `manual_testing.md` when that file exists and instructions require it. Do not invent the file.
+5. Depth: architecture = components, boundaries, data/control flow (not class lists). configuration_guide = why/when to change settings (not full key schemas — schemas stay in contracts). quickstart = how to bring the system up. manual_testing = human steps and expected checks only.
+6. One topic per file; never link `manuals/` → `docs/`; keep README as hub only.
+7. `manuals/architecture.md` (Russian, for people) describes what is **implemented**; `agent_docs/plans/system_design.md` (English, for agents) is the evolving **design**. Do not copy one into the other — the manual may link to nothing in `agent_docs/` and is written from the code.
+
+**Constraints:**
+1. Do not duplicate this catalog into other rules — reference this file.
+2. Do not replace `/docs-create-diff`; that command is the post-hoc safety net.

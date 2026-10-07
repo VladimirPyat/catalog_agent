@@ -1,0 +1,75 @@
+---
+description: Project tooling SSOT — uv, run/test/lint commands, scripts/dev wrappers, permissions for network steps
+alwaysApply: true
+---
+
+# PROJECT TOOLING (SSOT)
+
+**Role:** All agents when installing packages, downloading models/assets, or running lint/test/dev commands.
+
+**Context:** Drafted by @Architect (`/arch-bootstrap` step `tooling`) from masterplan v3; @Planner may add rows for a stage after user ✅. Policy → `invariants.mdc` § EXTERNAL ACQUISITION; how to run commands → `command-execution.mdc`; folders → `paths-access.mdc`.
+
+**Instruction:**
+1. Do not change lockfiles, install packages, download models/weights, or pull large assets unless the approved plan/instructions say so **or** the user explicitly approves.
+2. When approved, use **only** the commands in the tables below (or a command the user/Planner spelled out).
+3. If a missing dependency/model blocks progress → notify the user / `BLOCKED.md`; do not improvise alternate managers or silent downloads.
+4. Prefer `scripts/dev/*` wrappers over raw commands: they source `env.sh` and are safe to auto-run (no DB writes, downloads, or deletes).
+5. Network: the Cursor sandbox blocks outbound traffic except package indexes, and even those may fail. Steps that need the network (installs, live LLM tests, eval runs) are batched into one command and run with an escalation request — installs: `required_permissions: ["all"]` (verified 2026-10-07; `full_network` failed on DNS); live LLM calls: try `full_network` first, fall back to `all`, record which one works here. The user may always run the same command in his own terminal.
+
+## Python
+
+| Setting | Value |
+|---|---|
+| Manager | `uv` |
+| Manifest | `pyproject.toml` + `uv.lock` (tracked) |
+| Layout | runtime package `src/catalog_agent/` (importable as `catalog_agent`); dev-only package `dev/` run with `python -m dev.<pkg>` from the project root |
+| Add dependency (needs approval) | `uv add <package>` / `uv add --dev <package>` |
+| Run tool/script | `uv run --locked <cmd>` |
+| Forbidden | `pip install`, `poetry add`, bare `python -m pip`, `uv pip install`, `uv lock --upgrade` without approval |
+
+| Purpose | Command |
+|---|---|
+| Project env (once per shell) | `source scripts/dev/env.sh` — `TMPDIR` and tool caches under `.cache/` |
+| Sync deps | `uv sync --locked` (never re-locks; fails if `uv.lock` is stale → ask the user) |
+| Tests (offline, default) | `scripts/dev/test.sh` or `uv run --locked pytest tests/ -q -m "not live"` |
+| Live LLM tests (network) | `scripts/dev/test_live.sh` or `uv run --locked pytest tests/live -q -m live` |
+| Lint | `scripts/dev/lint.sh` or `uv run --locked ruff check src/ dev/ tests/` |
+| Type check | `scripts/dev/typecheck.sh` or `uv run --locked mypy src/ dev/` |
+| Security | `uv run --locked bandit -r src/ dev/ -ll` |
+| All offline gates | `scripts/dev/check.sh` (lint + typecheck + bandit + offline tests) |
+| App (API + UI) | `scripts/dev/run.sh` or `uv run --locked uvicorn catalog_agent.api.main:app --host 127.0.0.1 --port 8080`; open `http://127.0.0.1:8080/` |
+| Migrations | `uv run --locked alembic upgrade head` (downgrade → ask the user) |
+| Catalog build (S0) | `uv run --locked python -m dev.catalog_build …` (exact subcommands per S0 instructions) — writes `data/catalog_ready/`, `data/db/`, `data/taxonomy/` |
+| Eval (S4) | `uv run --locked python -m dev.eval …` (exact subcommands per S4 instructions; runs are live → item 5) |
+
+`pyproject.toml` keeps caches inside the project: `[tool.pytest.ini_options] cache_dir = ".cache/pytest"`, `[tool.ruff] cache-dir = ".cache/ruff"`, `[tool.mypy] cache_dir = ".cache/mypy"`. Pytest marker `live` is registered there and deselected by default.
+
+**Wrappers to create in S0 (task for @Planner → @Coder):** `scripts/dev/test.sh`, `test_live.sh`, `lint.sh`, `typecheck.sh`, `check.sh`, `run.sh`. `env.sh` already exists. Wrappers never write the DB, download, or delete.
+
+## Frontend (Jinja2, server-rendered)
+
+| Setting | Value |
+|---|---|
+| Stack | FastAPI `Jinja2Templates` + `StaticFiles`; plain CSS + vanilla JS (ES modules) |
+| Location | `src/catalog_agent/web/templates/`, `src/catalog_agent/web/static/` |
+| Build step | none — no Node/npm/bundler |
+| UI tests | `uv run --locked pytest tests/web/ -q` |
+| Needs explicit user ✅ | any JS/CSS framework (htmx, Alpine, Tailwind…), CDN links, external web fonts, `djlint`, `playwright` |
+
+## Database
+
+| Setting | Value |
+|---|---|
+| Default | SQLite file `data/db/catalog.db` via `DATABASE_URL` (`.env.example`); never `*.sqlite`/`*.sql` (masked by `.cursorignore`) |
+| Postgres | post-MVP: change `DATABASE_URL` + `uv add psycopg` (needs approval); no Docker in MVP |
+
+## LLM providers
+
+| Setting | Value |
+|---|---|
+| Config | `config/llm/` — provider registry (base_url, default model, key env var) + per-task configs |
+| Keys | env only: `OPENAI_API_KEY`, `NVIDIA_API_KEY`, `GEMINI_API_KEY`, `QWEN_API_KEY` (`.env.example`); never in YAML, logs, or traces |
+| Local LLM | post-MVP (`llama-cpp-python`, needs approval) |
+
+**Constraints:**
+1. Switching stacks = edit the tables above only; do not scatter alternate commands in domain rules.
