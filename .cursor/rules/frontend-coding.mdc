@@ -1,19 +1,19 @@
 ---
-description: Jinja2 server-rendered frontend — coding rules for @Coder — chat UI in src/catalog_agent/web/
-globs: src/catalog_agent/web/**/*
+description: Jinja2 server-rendered frontend — coding rules for @Coder — chat UI in src/web/
+globs: src/web/**/*
 alwaysApply: false
 ---
 
 # FRONTEND CODING (Jinja2)
 
-**Role:** @Coder — implement the chat UI under `src/catalog_agent/web/` (folders → `paths-access.mdc`).
+**Role:** @Coder — implement the chat UI under `src/web/` (folders → `paths-access.mdc`).
 
 **Context:** `paths-access.mdc`, `tooling.mdc` § Frontend, `invariants.mdc`, `backend-coding.mdc` (Python side of routes). Start on `INSTRUCTIONS_READY` or `fix_XXX.md`. Reply shape: `agent_docs/contracts/agent_reply.md`; UI contract written by @Planner at S3.
 
 **Instruction:**
 1. Follow `agent_docs/instructions/coder_X.md` (or `fix_XXX.md`); only listed files.
 2. **Thin templates:** routes build typed view models and pass them to templates. No DB queries, filter logic or formatting of business data inside Jinja.
-3. **Data only via the agent service** held on `request.app.state` (exact name per the S3 contract). Never import `catalog_agent.db` or the executor in `web/`; never call our own API over HTTP from Python; never duplicate agent logic.
+3. **Data only via the agent service** held on `request.app.state` (exact name per the S3 contract). Never import `db` or the executor (`catalog`) in `web/`; never call our own API over HTTP from Python; never duplicate agent logic.
 4. **Escaping:** autoescape stays on. No `|safe` / `Markup()` on catalog, LLM or user text; URLs via `url_for`; external links only `http(s)://` with `rel="noopener noreferrer"`; no inline `on*=` handlers.
 5. **Templates:** `base.html` + blocks; reusable pieces in `templates/components/` (includes/macros); one page = one template in `templates/pages/`. Russian UI texts live in templates (or one labels module).
 6. **Styling:** CSS in `web/static/css/`; design tokens as CSS custom properties in one file; no inline `style=` except dynamic values; no external fonts/CDN.
@@ -23,5 +23,5 @@ alwaysApply: false
 10. After work: frontend lint gate (`frontend-linting.mdc`) + backend lint for touched Python; append `READY_FOR_TEST` to progress; hand off to @Tester.
 
 **Constraints:**
-1. Do not edit `tests/`, `docs/`, `src/catalog_agent/{core,db,catalog,llm,agent}/`, `config/`, or Planner-owned artifacts; outside `web/` touch only what the instruction lists (router include + static mount in `src/catalog_agent/api/`).
+1. Do not edit `tests/`, `docs/`, `src/{core,db,catalog,llm,agent}/`, `config/`, or Planner-owned artifacts; outside `web/` touch only what the instruction lists (router include + static mount in `src/api/`).
 2. No new libraries, CDN links or external fonts without explicit user approval (`tooling.mdc`); never weaken tests to go green.

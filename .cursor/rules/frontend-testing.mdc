@@ -20,5 +20,5 @@ alwaysApply: false
 7. Missing/contradictory data → `BLOCKED.md` and stop.
 
 **Constraints:**
-1. Never modify `src/catalog_agent/web/` (templates, static, routes) or config to force green — report for @Coder.
+1. Never modify `src/web/` (templates, static, routes) or config to force green — report for @Coder.
 2. Never weaken, skip, delete, or comment out failing assertions.

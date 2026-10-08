@@ -1,5 +1,5 @@
 ---
-description: Python backend — coding rules for @Coder — runtime package src/catalog_agent/, dev-only dev/, config/, alembic/
+description: Python backend — coding rules for @Coder — runtime modules in src/, dev-only dev/, config/, alembic/
 globs: src/**/*,dev/**/*,config/**/*,alembic/**/*
 alwaysApply: false
 ---
@@ -15,7 +15,7 @@ alwaysApply: false
 2. No magic numbers — read limits/paths from config or env; pass data via arguments; no global mutable state.
 3. Never empty `except:`; fail fast with full context; never inject fake data into production paths.
 4. Match existing naming, types, layering (routes → services → data); smallest correct diff.
-5. Runtime vs dev boundary (`paths-access.mdc` Project folders): `src/catalog_agent/` never imports `dev`, `tests` or `scripts`; code needed only to build the catalog or run eval goes to `dev/`.
+5. Runtime vs dev boundary (`paths-access.mdc` Project folders): `src/` never imports `dev`, `tests` or `scripts`; code needed only to build the catalog or run eval goes to `dev/`.
 6. Ambiguity or blocker → halt and write `agent_docs/reports/BLOCKED.md`.
 7. Opaque failures: temporary logs → fix root cause → remove debug noise; never weaken tests to go green.
 8. After work: append `READY_FOR_TEST` to `agent_docs/progress/stage_X.md`; hand off to @Tester.

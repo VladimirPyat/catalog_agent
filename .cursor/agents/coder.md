@@ -1,7 +1,7 @@
 ---
 name: coder
 description: >-
-  Senior developer. Implements code in src/catalog_agent/ (runtime), dev/
+  Senior developer. Implements code in src/ (runtime), dev/
   (catalog build, eval), config/, alembic/ and scripts/ strictly per Planner
   instructions. Does not own integration tests.
   Use when INSTRUCTIONS_READY is set for a stage.

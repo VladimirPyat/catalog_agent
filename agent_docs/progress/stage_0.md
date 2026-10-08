@@ -1,0 +1,2 @@
+2026-10-07 STAGE_0_DRAFT (pass 1) — price list analysed (1031 rows in 5 categories, 18 sections); candidate filters, availability map, CSV columns, work breakdown in agent_docs/plans/stage_0.md; waiting for user answers Q1-Q10. No contracts changed yet.
+2026-10-08 STAGE_0_DRAFT (pass 2) — user answers Q1-Q10 applied: S0-A/S0-B split, main agent writes scripts, SAS/U.3 dropped (1020 rows), filter lists narrowed, LLM gap fill, warranty dropped; catalog_csv REFINED in S0; .gitignore needs no change (pass-1 note was a misread). Open: Q11-Q13 + filter list ✅.

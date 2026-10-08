@@ -60,21 +60,21 @@ alwaysApply: true
 
 <!-- Filled by /arch-bootstrap from agent_docs/plans/masterplan.md v3 (section 6, D-024). Rows: path | purpose | writer | git. -->
 
-Layout: `src/catalog_agent/` is the runtime package shipped in the Docker image. `dev/` holds development-only Python code (catalog build, eval): it may import `catalog_agent.*`, but nothing under `src/` imports `dev`, and `dev/` is never shipped. Shell wrappers stay in `scripts/dev/`.
+Layout: `src/` holds the runtime modules as top-level packages (`core`, `db`, `catalog`, `llm`, `agent`, `api`, `web`) and is what the Docker image ships. `dev/` holds development-only Python code (catalog build, eval): it may import runtime modules (with `src` on the path), but nothing under `src/` imports `dev`, and `dev/` is never shipped. Shell wrappers stay in `scripts/dev/`.
 
-**Runtime code (`src/catalog_agent/`, shipped)**
+**Runtime code (`src/`, shipped)**
 
 | Folder | Purpose | Writer | Git |
 |---|---|---|---|
-| `src/catalog_agent/core/` | settings (`DATABASE_URL`, provider keys from env), YAML config loading, logging | @Coder | tracked |
-| `src/catalog_agent/db/` | ORM tables, engine/session (shared with `dev/`) | @Coder | tracked |
-| `src/catalog_agent/catalog/` | taxonomy loader + filter validator, executor (agent tools) | @Coder | tracked |
-| `src/catalog_agent/llm/` | provider client interface + OpenAI-compatible implementation | @Coder | tracked |
-| `src/catalog_agent/llm/prompts/` | versioned prompt files (no prompts in code) | @Coder | tracked |
-| `src/catalog_agent/agent/` | tool loop, dialog state, reply, JSONL trace writer | @Coder | tracked |
-| `src/catalog_agent/api/` | FastAPI app, routes (`/v1/chat`, `/health`) | @Coder | tracked |
-| `src/catalog_agent/web/templates/` | Jinja2 templates | @Coder | tracked |
-| `src/catalog_agent/web/static/` | plain CSS + vanilla JS (ES modules) | @Coder | tracked |
+| `src/core/` | settings (`DATABASE_URL`, provider keys from env), YAML config loading, logging | @Coder | tracked |
+| `src/db/` | ORM tables, engine/session (shared with `dev/`) | @Coder | tracked |
+| `src/catalog/` | taxonomy loader + filter validator, executor (agent tools) | @Coder | tracked |
+| `src/llm/` | provider client interface + OpenAI-compatible implementation | @Coder | tracked |
+| `src/llm/prompts/` | versioned prompt files (no prompts in code) | @Coder | tracked |
+| `src/agent/` | tool loop, dialog state, reply, JSONL trace writer | @Coder | tracked |
+| `src/api/` | FastAPI app, routes (`/v1/chat`, `/health`) | @Coder | tracked |
+| `src/web/templates/` | Jinja2 templates | @Coder | tracked |
+| `src/web/static/` | plain CSS + vanilla JS (ES modules) | @Coder | tracked |
 | `alembic/` | DB migrations (optional catalog) | @Coder | tracked |
 
 **Development-only code (`dev/`, not shipped)**
@@ -129,4 +129,4 @@ Not used: `models/` (until local LLM, post-MVP), `notebooks/`, `deploy/`, root `
 **Constraints:**
 1. Write only where this file (or a current instruction per item 5) grants your role; anything else → ask the user / `BLOCKED.md`, do not mkdir first.
 2. `Project folders` cannot override items 1, 2, 6, 7.
-3. `src/catalog_agent/` never imports from `dev/`, `tests/` or `scripts/`.
+3. `src/` never imports from `dev/`, `tests/` or `scripts/`.

@@ -2,7 +2,7 @@
 
 ## 0. Header
 
-- Version: v3.1 · Status: APPROVED (user ✅ 2026-10-07) · Date: 2026-10-07 · Author: @Architect
+- Version: v3.2 · Status: APPROVED (user ✅ 2026-10-07) · Date: 2026-10-07 · Author: @Architect
 - Inputs: `docs/tz.md`, `docs/agent_draft.md`, `docs/1sm_price.xlsx` (catalog, 2026-10-06), `docs/vist-price-190118 .xls` (structure example only), `agent_docs/drafts/eval_query_samples.md` (22 raw queries).
 - Detail: `agent_docs/plans/system_design.md` (modules, data flow), `agent_docs/contracts/` (boundaries). Both DRAFT; @Planner refines them per stage.
 
@@ -12,6 +12,7 @@ Changelog:
 - v2.1 (2026-10-07): deps installed, provider registry, eval aligned with real samples.
 - v3 (2026-10-07): rewritten in the short format: 6 large stages (UI before eval, complex scenarios deferred to S5), modules with input/output/check, stage-level detail moved to open points; no cassettes — agent tests are live; eval keeps tool-call JSON + final result + mutation check. Layout `src/catalog_agent/` (runtime) + `dev/` (dev-only); domain rules drafted per stage.
 - v3.1 (2026-10-07): user ✅ extra packages installed: python-multipart, rapidfuzz, pytest-timeout (dev). Later packages are requested by @Planner per stage.
+- v3.2 (2026-10-07): flat `src/` layout without the `catalog_agent` package level (D-026); planned tree added to `manuals/architecture.md`.
 
 ## 1. Goal
 
@@ -86,17 +87,17 @@ Nothing is missing for S0–S4. New needs found during a stage go through @Plann
 
 ## 6. Folders and rule packs
 
-Layout (D-024): `src/catalog_agent/` = runtime package (goes into the Docker image); `dev/` = development-only Python code (catalog build, eval; never imported by `src/`, not shipped); `scripts/dev/` = shell wrappers.
+Layout (D-024, D-026): `src/` = runtime modules as top-level packages (goes into the Docker image); `dev/` = development-only Python code (catalog build, eval; never imported by `src/`, not shipped); `scripts/dev/` = shell wrappers.
 
 | Module | Working folders | Rule template |
 |---|---|---|
 | catalog_prep, extract, db import, taxonomy build | `dev/catalog_build/`, `config/price_lists/`, `config/categories/`, `data/catalog_ready/`, `data/db/`, `data/taxonomy/` | `backend-python/*`; domain rule `catalog-data.mdc` — drafted by @Planner at S0 |
-| db (ORM, session) | `src/catalog_agent/db/`, `alembic/` | `backend-python/*` |
-| taxonomy runtime, executor | `src/catalog_agent/catalog/` | `backend-python/*` (+ `catalog-data.mdc`) |
-| llm, agent | `src/catalog_agent/llm/`, `src/catalog_agent/agent/`, `config/llm/`, `data/traces/` | `llm-wrapper-design.md`; domain rule `agent-runtime.mdc` — drafted by @Planner at S2 |
-| api, web | `src/catalog_agent/api/`, `src/catalog_agent/web/{templates,static}/` | `frontend-jinja2/*` |
+| db (ORM, session) | `src/db/`, `alembic/` | `backend-python/*` |
+| taxonomy runtime, executor | `src/catalog/` | `backend-python/*` (+ `catalog-data.mdc`) |
+| llm, agent | `src/llm/`, `src/agent/`, `config/llm/`, `data/traces/` | `llm-wrapper-design.md`; domain rule `agent-runtime.mdc` — drafted by @Planner at S2 |
+| api, web | `src/api/`, `src/web/{templates,static}/` | `frontend-jinja2/*` |
 | eval | `dev/eval/`, `data/eval/` | domain rule `eval-data.mdc` — drafted by @Planner at S4 |
-| all | `src/catalog_agent/core/`, `tests/{unit,integration,live,web}/`, `scripts/dev/` | `backend-python/*`, `tooling-python-uv.md` |
+| all | `src/core/`, `tests/{unit,integration,live,web}/`, `scripts/dev/` | `backend-python/*`, `tooling-python-uv.md` |
 
 Domain rules without a template are drafted by @Planner in the stage that needs them and applied after the stage is approved (D-025). Optional folders: `alembic/` only. Not used: `models/`, `notebooks/`, `deploy/`, root `static/`, `pptx-presentation`. Bootstrap rewrites `paths-access.mdc` and template-based rules; leftovers of earlier projects (wine, OCR, owner_eval, `/work/lct_vine_final`) are removed.
 
@@ -126,6 +127,7 @@ Domain rules without a template are drafted by @Planner in the stage that needs 
 - D-022 (10-07): eval item = query (possibly multi-turn with clarification) + gold tool-call JSON + expected final result; the scorer must fail on randomly mutated labels/predictions.
 - D-023 (10-07): agent tests and eval run live against the real API (network from code); no recorded cassettes; non-LLM modules are tested offline. Supersedes the cassette part of D-007.
 - D-024 (10-07): runtime code in one package `src/catalog_agent/`; development-only code (catalog build, eval) in `dev/`, which imports from `src` but is never imported by it and is not shipped in Docker. Rejected: flat `src/{module}` with dev code mixed in.
+- D-026 (10-07): no package wrapper — runtime modules sit directly in `src/` (`src/core`, `src/db`, …) and are imported as top-level packages with `src` on the path; `dev/` keeps its role from D-024. Supersedes the `src/catalog_agent/` part of D-024. Rejected: extra nesting `src/catalog_agent/`.
 - D-025 (10-07): domain rules without a template are drafted by @Planner at the stage that needs them; bootstrap drafts only `paths-access`, `tooling` and template-based rules.
 
 ## 8. Risks and open points

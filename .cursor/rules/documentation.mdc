@@ -18,7 +18,7 @@ alwaysApply: false
 | `.gitignore` | yes | @Architect once (if missing) | creator of an ignored folder (`paths-access.mdc` item 6) |
 | `.cursorindexingignore` | yes | @Architect once (if missing) | creator of a large / generated folder (`paths-access.mdc` item 6) |
 | `manuals/index.md` | yes | @Architect once | keep in sync with TOC |
-| `manuals/architecture.md` | yes (stub OK) | @Architect once | @Coder / @BugFixer |
+| `manuals/architecture.md` | yes (stub OK + project tree, item 8) | @Architect once | @Coder / @BugFixer |
 | `manuals/configuration_guide.md` | yes (stub OK) | @Architect once | @Coder / @BugFixer |
 | `manuals/quickstart.md` | yes (stub OK) | @Architect once | @Coder / @BugFixer |
 | `manuals/manual_testing.md` | optional | @Planner when HITL needed | @Tester |
@@ -31,6 +31,7 @@ alwaysApply: false
 5. Depth: architecture = components, boundaries, data/control flow (not class lists). configuration_guide = why/when to change settings (not full key schemas — schemas stay in contracts). quickstart = how to bring the system up. manual_testing = human steps and expected checks only.
 6. One topic per file; never link `manuals/` → `docs/`; keep README as hub only.
 7. `manuals/architecture.md` (Russian, for people) describes what is **implemented**; `agent_docs/plans/system_design.md` (English, for agents) is the evolving **design**. Do not copy one into the other — the manual may link to nothing in `agent_docs/` and is written from the code.
+8. Exception: the section «Структура проекта» in `manuals/architecture.md` is the one-page project tree for the user (main folders + one Russian comment each), created by @Architect at bootstrap from the `Project folders` map in `paths-access.mdc` and marked as a plan. Keep it in sync: a new or removed folder in `Project folders` → the same change to the tree (via a @Coder step in the stage instructions). `paths-access.mdc` stays the authority for write permissions; the tree carries no permissions.
 
 **Constraints:**
 1. Do not duplicate this catalog into other rules — reference this file.

@@ -21,7 +21,7 @@ flowchart LR
   EVAL --> EXE
 ```
 
-Code layout: runtime modules (db, catalog = taxonomy loader/validator + executor, llm, agent, api, web, core) live in `src/catalog_agent/<module>/`; development-only modules (catalog_prep, extract, db import, taxonomy build → `dev/catalog_build/`; eval → `dev/eval/`) import from `src` and are not shipped. Full folder map → `paths-access.mdc`.
+Code layout: runtime modules (db, catalog = taxonomy loader/validator + executor, llm, agent, api, web, core) live in `src/<module>/` (top-level packages, `src` on the path); development-only modules (catalog_prep, extract, db import, taxonomy build → `dev/catalog_build/`; eval → `dev/eval/`) import from `src` and are not shipped. Full folder map → `paths-access.mdc`.
 
 Offline pipeline (S0): price list → CSV → attributes → DB → taxonomy. Online (S1–S3): request → agent → validated tool calls → executor → reply. Eval (S4) drives the agent and replays gold queries through the executor.
 
@@ -30,7 +30,7 @@ Offline pipeline (S0): price list → CSV → attributes → DB → taxonomy. On
 ### catalog_prep (S0)
 - Purpose: turn a price list into per-category CSV; layout and section→category map live in a profile under `config/price_lists/`.
 - Input: price-list file; profile (header rows, section indentation, id pattern, columns, section map).
-- Output: `data/catalog_ready/<category>.csv` — fields: source, source_id, price_list_date, category, section_path, name_raw, name, model_code, price, availability, warranty_months (final list → `contracts/catalog_csv.md`); prep report (rows per section, dropped rows with reason, unmapped sections).
+- Output: common block (source, source_id, price_list_date, category, section_path, name_raw, name, model_code, price, availability ∈ in_stock | out_of_stock | on_order) in `data/tmp/catalog_base/<category>.csv`; extract appends attribute columns into `data/catalog_ready/<category>.csv` (→ `contracts/catalog_csv.md`); prep report (rows per section, excluded rows with reason, unmapped sections). S0 refinement 2026-10-08: warranty dropped; filter lists in `plans/stage_0.md` §4.
 - Depends on: openpyxl / xlrd.
 - Success check: per-section counts match the price list; re-run gives identical files; dropped rows are listed.
 - Open points: exact columns; drop rules (rows without a clear price).

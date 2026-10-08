@@ -5,4 +5,6 @@
 2026-10-07 MASTERPLAN_APPROVED v3 — user ✅; layout src/catalog_agent (runtime) + dev/ (dev-only); domain rules drafted per stage (D-024, D-025).
 2026-10-07 MASTERPLAN_APPROVED v3.1 — user ✅ extra packages installed (python-multipart, rapidfuzz, pytest-timeout).
 2026-10-07 BOOTSTRAP_DRAFTED — rules copied into .cursor/ by the user and verified identical to drafts; drafts moved to .trash/cursor_rules_2026-10-07; README.md + manuals/ stubs created; .gitignore/.cursorindexingignore already match the folder map. Next: @Planner stage S0.
+2026-10-07 MASTERPLAN_APPROVED v3.2 — user request: flat src/ layout (D-026); planned tree in manuals/architecture.md; rule drafts with new paths in agent_docs/drafts/cursor_rules/ (to be copied by the user).
 2026-10-07 NOTE — agent_docs/plans/architecture.md renamed to system_design.md (user request; avoids confusion with manuals/architecture.md). No content change.
+2026-10-07 BOOTSTRAP_DRAFTED (update) — flat src/ layout + project tree rule copied into .cursor/ and verified; drafts moved to .trash/cursor_rules_2026-10-07_v2.

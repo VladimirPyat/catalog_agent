@@ -17,7 +17,7 @@ alwaysApply: false
 4. Phase B only after ✅: write `instructions/coder_X.md` and `tester_X.md`; append `INSTRUCTIONS_READY` to progress.
 5. Missing data in `docs/` → `agent_docs/reports/BLOCKED.md`; never invent contracts.
 6. One focus per instruction file; list exact files, acceptance criteria (derived from the stage exit criteria), and verification commands from `tooling.mdc`.
-7. Approved new folders: state path, purpose, owner, tracked/ignored in the instruction (with the `.gitignore` line when ignored) and append the row to `Project folders` in the `paths-access.mdc` draft.
+7. Approved new folders: state path, purpose, owner, tracked/ignored in the instruction (with the `.gitignore` line when ignored) and append the row to `Project folders` in the `paths-access.mdc` draft; add a @Coder step to put the folder into the «Структура проекта» tree in `manuals/architecture.md` (`documentation.mdc` item 8).
 8. New contract or `manuals/` doc → instruct create/update **and** sync `manuals/index.md` (+ README link for a new manual).
 9. Docs in Phase B: stage changes boundaries / config / run modes / launch entrypoints → explicit @Coder steps for `manuals/architecture.md` / `configuration_guide.md` / `quickstart.md`. HITL needed → `manual_testing.md` (create if missing, link from README + index), fill steps for @Tester.
 10. LLM-backed features: apply the `llm-wrapper-design.mdc` template in the contract; deviations get an explicit note.

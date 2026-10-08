@@ -9,7 +9,7 @@ alwaysApply: false
 # LLM WRAPPER DESIGN (Planner template)
 
 **Role:** @Planner when a stage needs the LLM layer or the agent (S0 LLM-assisted attribute fill, S2 agent, S4 eval pre-labeling).
-**Context:** Secrets → `invariants.mdc`. Paths → `paths-access.mdc` (`src/catalog_agent/llm/`, `config/llm/`). Provider/env rows → `tooling.mdc` § LLM providers. Decisions → masterplan D-009, D-013, D-015, D-023.
+**Context:** Secrets → `invariants.mdc`. Paths → `paths-access.mdc` (`src/llm/`, `config/llm/`). Provider/env rows → `tooling.mdc` § LLM providers. Decisions → masterplan D-009, D-013, D-015, D-023.
 
 **This is a starting template, not dogma.** Simplify for one-off scripts; document deliberate deviations in the contract.
 
@@ -22,7 +22,7 @@ alwaysApply: false
 
 2. **Task config ("agent under a job")**
    - One YAML per use-case in `config/llm/`: `agent`, `extract_fill`, `eval_prelabel`, …
-   - Holds: provider name, model override, temperature, **retries** override, output shape / tool schemas, link to a **versioned prompt** file (markdown in `src/catalog_agent/llm/prompts/`).
+   - Holds: provider name, model override, temperature, **retries** override, output shape / tool schemas, link to a **versioned prompt** file (markdown in `src/llm/prompts/`).
    - **Provider registry** (deviation from the inline default, D-015): several providers are in use (OpenAI, NVIDIA NIM, Gemini, Qwen), so `config/llm/providers.yaml` holds `{base_url, default model, api_key_env}` per provider; task YAML picks a provider by name.
    - Different jobs → different configs + prompts; do not overload one mega-prompt.
 
