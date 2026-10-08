@@ -1,0 +1,86 @@
+# Category bundle: RAM modules. Capacity is per kit; DDR3 is listed in Mb (1024 Mb = 1 GB).
+slug: ram
+slug_alt: [оперативная память, оперативка, память, ОЗУ, модуль памяти, RAM]
+label: Оперативная память
+attributes:
+  - key: brand
+    key_alt: [производитель, бренд, марка]
+    label: Производитель
+    type: enum
+    agent_filterable: true
+    rules:
+      - {pattern: '\d{3,4}MHz\s+(Silicon Power|\S+)'}
+    normalize:
+      ADATA: []
+      AFOX: []
+      AGI: []
+      AMD: []
+      Apacer: []
+      Crucial: []
+      Dahua: []
+      Digma: []
+      Foxline: []
+      G.Skill: []
+      GeIL: []
+      Indilinx: []
+      KingDian: []
+      KingSpec: []
+      Kingston: []
+      Netac: []
+      Patriot: []
+      Samsung: []
+      Silicon Power: []
+      TeamGroup: []
+
+  - key: memory_type
+    key_alt: [тип памяти, поколение, стандарт памяти]
+    label: Тип памяти
+    type: enum
+    agent_filterable: true
+    rules:
+      - {pattern: '\b(DDR\d)\b'}
+
+  - key: form_factor
+    key_alt: [форм-фактор, для ноутбука, для ПК]
+    label: Форм-фактор
+    type: enum
+    agent_filterable: true
+    default: DIMM
+    rules:
+      - {source: section, pattern: '^SODIMM', value: SODIMM}
+
+  - key: capacity
+    key_alt: [объём, объём памяти, сколько гигабайт]
+    label: Объём комплекта
+    type: num
+    unit: GB
+    agent_filterable: true
+    rules:
+      - {pattern: '\b(\d+)Gb\b'}
+      - {pattern: '\b(\d+)Mb\b', scale: 0.0009765625}
+
+  - key: modules
+    key_alt: [модулей в комплекте, количество планок, комплект]
+    label: Модулей в комплекте
+    type: num
+    agent_filterable: true
+    default: 1
+    rules:
+      - {pattern: '\bkit\s+o\w*\s+(\d)\b', ignore_case: true}
+
+  - key: frequency
+    key_alt: [частота, частота памяти, скорость памяти]
+    label: Частота
+    type: num
+    unit: MHz
+    agent_filterable: true
+    rules:
+      - {pattern: '\b(\d{4})MHz\b'}
+
+  - key: cas_latency
+    key_alt: [тайминги, CL, латентность]
+    label: Тайминг CL
+    type: num
+    agent_filterable: false
+    rules:
+      - {pattern: '\bCL?(\d{2})\b'}

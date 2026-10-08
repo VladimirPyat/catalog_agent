@@ -1,0 +1,78 @@
+# Category bundle: motherboards.
+slug: motherboard
+slug_alt: [материнская плата, материнка, мать, системная плата, motherboard, mainboard]
+label: Материнские платы
+attributes:
+  - key: brand
+    key_alt: [производитель, бренд, марка]
+    label: Производитель
+    type: enum
+    agent_filterable: true
+    rules:
+      - {pattern: '^Материнская плата Socket[- ]\S+\s+(\S+)'}
+    normalize:
+      ASRock: []
+      ASUS: []
+      Biostar: []
+      Esonic: []
+      Gigabyte: []
+      MSI: []
+
+  - key: platform
+    key_alt: [платформа, под AMD или Intel]
+    label: Платформа
+    type: enum
+    agent_filterable: true
+    rules:
+      - {source: section, pattern: 'для (AMD|Intel)$'}
+
+  - key: socket
+    key_alt: [сокет, разъём процессора, socket]
+    label: Сокет
+    type: enum
+    agent_filterable: true
+    rules:
+      - {pattern: 'Socket (AM\d)\b'}
+      - {pattern: 'Socket-(\d{3,4})\b', template: 'LGA\1'}
+
+  - key: chipset
+    key_alt: [чипсет, набор логики]
+    label: Чипсет
+    type: enum
+    agent_filterable: true
+    rules:
+      - {pattern: '\(i?([ABGHQXZ]\d{2,3}E?)\)'}
+
+  - key: form_factor
+    key_alt: [форм-фактор, размер платы, типоразмер]
+    label: Форм-фактор
+    type: enum
+    agent_filterable: true
+    rules:
+      - {pattern: '\s(mini-ITX|mATX|ATX)$'}
+
+  - key: memory_type
+    key_alt: [тип памяти, поддержка памяти]
+    label: Тип памяти
+    type: enum
+    agent_filterable: true
+    rules:
+      - {pattern: '\b\d[*x](DDR\d)\b'}
+      - {pattern: '\)\s+(DDR\d)\b'}
+
+  - key: memory_slots
+    key_alt: [слоты памяти, количество слотов, разъёмы памяти]
+    label: Слоты памяти
+    type: num
+    agent_filterable: true
+    rules:
+      - {pattern: '\b(\d)[*x]DDR\d\b'}
+
+  - key: wifi
+    key_alt: [Wi-Fi, вайфай, беспроводная сеть]
+    label: Wi-Fi
+    type: bool
+    agent_filterable: false
+    default: false
+    rules:
+      - {pattern: 'WI-?FI|\bWF\d|\bAX\b', ignore_case: true, value: true}

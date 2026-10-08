@@ -1,0 +1,38 @@
+# Layout profile of the 1sm price list (contract catalog_csv). CSV `source` = basename of `file`.
+profile: 1sm
+file: docs/1sm_price.xlsx
+sheet: Sheet1
+date_row: 7
+date_pattern: 'от (\d{2}\.\d{2}\.\d{4})'
+data_start_row: 12
+columns: {name: A, price: B, availability: I}
+section: {indent_per_level: 2}          # header row = name filled, price empty
+product_pattern: '^<(\d{6})>\s*'
+availability:
+  in_stock: ['+']
+  out_of_stock: ['-']
+  on_order_prefixes: ['Под заказ', 'Транзит']
+
+# Full section_path → category slug. Unlisted sections are skipped (prep_report.csv).
+sections:
+  'Комплектующие/Видеокарты': gpu
+  'Комплектующие/Процессоры/Процессоры AMD': cpu
+  'Комплектующие/Процессоры/Процессоры Intel': cpu
+  'Комплектующие/Материнские платы/Материнские платы для AMD': motherboard
+  'Комплектующие/Материнские платы/Материнские платы для Intel': motherboard
+  'Комплектующие/Память оперативная/DDR3': ram
+  'Комплектующие/Память оперативная/DDR4': ram
+  'Комплектующие/Память оперативная/DDR5': ram
+  'Комплектующие/Память оперативная/SODIMM DDR3': ram
+  'Комплектующие/Память оперативная/SODIMM DDR4': ram
+  'Комплектующие/Память оперативная/SODIMM DDR5': ram
+  'Комплектующие/Жесткие диски, накопители SSD, контейнеры/Жесткие диски 2.5" SATA': storage
+  'Комплектующие/Жесткие диски, накопители SSD, контейнеры/Жесткие диски 3.5" SATA': storage
+  'Комплектующие/Жесткие диски, накопители SSD, контейнеры/Накопители SSD 2.5"': storage
+  'Комплектующие/Жесткие диски, накопители SSD, контейнеры/Накопители SSD M.2': storage
+  'Комплектующие/Жесткие диски, накопители SSD, контейнеры/Накопители SSD mSATA': storage
+
+# Rows dropped inside mapped sections (matched against the raw name).
+exclude:
+  - pattern: 'Exos|WD Gold|Server Gold|Ultrastar|Enterprise Capacity|Synology HAT|DC600M|PM893|PM9A3|SSD SAS|ECC Reg'
+    reason: server

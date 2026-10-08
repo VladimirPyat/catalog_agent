@@ -1,0 +1,32 @@
+# Golden rows: {source_id: {csv_column: expected}}.
+'092415':
+  storage_type: HDD
+  brand: WD
+  capacity_gb: '500'
+  form_factor: 2.5"
+  interface: SATA
+  rpm: '7200'
+  read_speed_mbps: ''
+  write_speed_mbps: ''
+'104260':
+  storage_type: SSD
+  brand: Samsung
+  capacity_gb: '1000'
+  form_factor: M.2
+  interface: PCIe 4.0
+  read_speed_mbps: '7450'
+  write_speed_mbps: '6900'
+  rpm: ''
+'102673':
+  storage_type: SSD
+  brand: Netac
+  capacity_gb: '1000'
+  form_factor: mSATA
+  interface: SATA
+'113653':
+  capacity_gb: '1920'
+'100478':
+  brand: HIKSEMI
+'103401':
+  read_speed_mbps: '560'
+  write_speed_mbps: '510'

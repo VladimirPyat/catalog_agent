@@ -1,0 +1,4 @@
+# LLM gap fill (stage_0 §6).
+- {source_id: '120143', key: rpm, value: 7200, note: 'Seagate SkyHawk 8TB ST8000VX009'}
+- {source_id: '123233', key: read_speed, value: 3500, note: 'KingSpec XG7000 2230 PCIe 3.0 x4, estimate'}
+- {source_id: '123233', key: write_speed, value: 3000, note: 'KingSpec XG7000 2230 PCIe 3.0 x4, estimate'}

@@ -1,0 +1,107 @@
+# Category bundle: HDD + SSD. Capacity in GB, 1 TB = 1000 GB (vendor convention).
+slug: storage
+slug_alt: [накопитель, накопители, диск, жёсткий диск, винчестер, HDD, SSD, ссд]
+label: Накопители
+attributes:
+  - key: storage_type
+    key_alt: [тип накопителя, тип диска, HDD или SSD]
+    label: Тип накопителя
+    type: enum
+    agent_filterable: true
+    rules:
+      - {source: section, pattern: 'Жесткие диски', value: HDD}
+      - {source: section, pattern: 'SSD', value: SSD}
+
+  - key: brand
+    key_alt: [производитель, бренд, марка]
+    label: Производитель
+    type: enum
+    agent_filterable: true
+    rules:
+      - {pattern: '\d(?:[.,]\d+)?\s*[GTТ]b\s+(Silicon Power|PC Pet|\S+)'}
+    normalize:
+      ADATA: []
+      AGI: []
+      AMD: []
+      Apacer: []
+      CBR: []
+      Crucial: []
+      Digma: []
+      ExeGate: []
+      HIKSEMI: [HIKVision]
+      Indilinx: []
+      KingDian: []
+      KingPrice: []
+      KingSpec: []
+      Kingston: []
+      Netac: []
+      Patriot: []
+      PC Pet: []
+      Samsung: []
+      Seagate: []
+      Silicon Power: [Silicon]
+      Toshiba: []
+      Transcend: []
+      WD: ['Western Digital']
+
+  - key: capacity
+    key_alt: [объём, ёмкость, размер диска]
+    label: Объём
+    type: num
+    unit: GB
+    agent_filterable: true
+    rules:
+      - {pattern: '(\d+(?:[.,]\d+)?)\s*[TТ]b\b', scale: 1000}
+      - {pattern: '\b(\d+)\s*Gb\b'}
+
+  - key: form_factor
+    key_alt: [форм-фактор, размер, типоразмер]
+    label: Форм-фактор
+    type: enum
+    agent_filterable: true
+    rules:
+      - {source: section, pattern: '2\.5"', value: '2.5"'}
+      - {source: section, pattern: '3\.5"', value: '3.5"'}
+      - {source: section, pattern: 'M\.2', value: M.2}
+      - {source: section, pattern: 'mSATA', value: mSATA}
+
+  - key: interface
+    key_alt: [интерфейс, подключение, NVMe, PCIe]
+    label: Интерфейс
+    type: enum
+    agent_filterable: true
+    rules:
+      - {pattern: 'PCI-E (\d\.\d)', template: 'PCIe \1'}
+      - {pattern: 'SATA', value: SATA}          # also mSATA
+
+  - key: rpm
+    key_alt: [скорость вращения, обороты, rpm]
+    label: Скорость вращения
+    type: num
+    unit: rpm
+    agent_filterable: true
+    applies_when: {storage_type: HDD}
+    rules:
+      - {pattern: '\b(\d{4,5})\s*rpm\b'}
+
+  - key: read_speed
+    key_alt: [скорость чтения, чтение]
+    label: Скорость чтения
+    type: num
+    unit: MB/s
+    agent_filterable: false
+    applies_when: {storage_type: SSD}
+    rules:
+      - {pattern: '\b(\d{3,5})/\d{2,5}\s*Мбайт/сек'}
+      - {pattern: '\b(\d{3,5}) Мбайт/сек, \d{3,5} Мбайт/сек'}
+
+  - key: write_speed
+    key_alt: [скорость записи, запись]
+    label: Скорость записи
+    type: num
+    unit: MB/s
+    agent_filterable: false
+    applies_when: {storage_type: SSD}
+    rules:
+      - {pattern: '\b\d{3,5}/(\d{2,5})\s*Мбайт/сек'}
+      - {pattern: '\b\d{3,5} Мбайт/сек, (\d{3,5}) Мбайт/сек'}

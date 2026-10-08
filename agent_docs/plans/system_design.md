@@ -46,15 +46,15 @@ Offline pipeline (S0): price list → CSV → attributes → DB → taxonomy. On
 ### db (S0)
 - Purpose: schema, migrations, import of CSV + attributes; idempotent re-import.
 - Input: CSV + extracted attributes; `DATABASE_URL`.
-- Output: tables — categories, products (source, source_id, name, brand, model_code, price, availability, …), attribute definitions (key, label, type, unit, important/refiner flags), product attributes (EAV with numeric value + unit + origin), tags (S5).
+- Output: tables — categories (slug, slug_alt, label), attributes (key, key_alt, label, type, unit, agent_filterable, applies_when), products (source = file name, source_id unique, name, name_raw, model_code, price Numeric(12,2), availability, section_path, price_list_date, is_deleted; brand stays an attribute), product_attributes (value_str, value_num, unit, origin); tags at S5. Import flag `--missing keep|mark-deleted`. Full definition → `contracts/db_schema.md` (APPROVED in S0 2026-10-08; important/refiner roles and value synonyms stay in category config).
 - Depends on: sqlalchemy, alembic.
 - Success check: `alembic upgrade head`; DB counts = CSV counts; second import changes nothing.
-- Open points: final columns and indexes; tag tables only at S5.
+- Open points: built in S0-B after the contract ✅.
 
 ### taxonomy (S0, extended S5)
 - Purpose: build the category graph the LLM sees, and validate tool-call filters.
 - Input: DB + category config (important filters, refiners, thresholds, relax order, synonyms).
-- Output: `data/taxonomy/taxonomy.json` + hash — per category: attributes with type, unit, allowed values (with counts) or numeric range; validator result {ok | error with allowed values}.
+- Output: `data/taxonomy/taxonomy.json` + hash — per category: attributes with type, unit, allowed values (with counts) or numeric range; validator result {ok | error with allowed values}. Only `agent_filterable` attributes go into the agent's view and tool schemas; the rest are shown on product cards only (S0 decision 2026-10-08).
 - Depends on: db.
 - Success check: every listed value matches ≥ 1 product; every product is reachable by at least one filter value; unknown names/values rejected.
 - Open points: JSON shape; how much of it goes into the prompt.

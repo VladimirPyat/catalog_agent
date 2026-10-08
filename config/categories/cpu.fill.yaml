@@ -1,0 +1,61 @@
+# LLM gap fill (stage_0 §6): Core Ultra rows have no spec block in the price list.
+# base_clock = P-core base clock; cores/threads = P+E total (no Hyper-Threading on Arrow Lake).
+# "250 Plus" / "270K Plus" (Arrow Lake Refresh) are estimates.
+- {source_id: '116273', key: base_clock, value: 3.3, note: 'Core Ultra 5 225, P-core base'}
+- {source_id: '116273', key: cores, value: 10, note: 'Core Ultra 5 225, 6P+4E'}
+- {source_id: '116273', key: threads, value: 10, note: 'Core Ultra 5 225'}
+- {source_id: '116273', key: cache, value: 20, note: 'Core Ultra 5 225, L3'}
+- {source_id: '116273', key: tdp, value: 65, note: 'Core Ultra 5 225, base power'}
+
+- {source_id: '116274', key: base_clock, value: 3.3, note: 'Core Ultra 5 225F, P-core base'}
+- {source_id: '116274', key: cores, value: 10, note: 'Core Ultra 5 225F, 6P+4E'}
+- {source_id: '116274', key: threads, value: 10, note: 'Core Ultra 5 225F'}
+- {source_id: '116274', key: cache, value: 20, note: 'Core Ultra 5 225F, L3'}
+- {source_id: '116274', key: tdp, value: 65, note: 'Core Ultra 5 225F, base power'}
+
+- {source_id: '115766', key: base_clock, value: 4.2, note: 'Core Ultra 5 245K, P-core base'}
+- {source_id: '115766', key: cores, value: 14, note: 'Core Ultra 5 245K, 6P+8E'}
+- {source_id: '115766', key: threads, value: 14, note: 'Core Ultra 5 245K'}
+- {source_id: '115766', key: cache, value: 24, note: 'Core Ultra 5 245K, L3'}
+- {source_id: '115766', key: tdp, value: 125, note: 'Core Ultra 5 245K, base power'}
+
+- {source_id: '115763', key: base_clock, value: 4.2, note: 'Core Ultra 5 245KF, P-core base'}
+- {source_id: '115763', key: cores, value: 14, note: 'Core Ultra 5 245KF, 6P+8E'}
+- {source_id: '115763', key: threads, value: 14, note: 'Core Ultra 5 245KF'}
+- {source_id: '115763', key: cache, value: 24, note: 'Core Ultra 5 245KF, L3'}
+- {source_id: '115763', key: tdp, value: 125, note: 'Core Ultra 5 245KF, base power'}
+
+- {source_id: '121874', key: base_clock, value: 3.4, note: 'Core Ultra 5 250 Plus, estimate'}
+- {source_id: '121874', key: cores, value: 18, note: 'Core Ultra 5 250 Plus, 6P+12E, estimate'}
+- {source_id: '121874', key: threads, value: 18, note: 'Core Ultra 5 250 Plus, estimate'}
+- {source_id: '121874', key: cache, value: 30, note: 'Core Ultra 5 250 Plus, estimate'}
+- {source_id: '121874', key: tdp, value: 65, note: 'Core Ultra 5 250 Plus, estimate'}
+
+- {source_id: '115765', key: base_clock, value: 3.9, note: 'Core Ultra 7 265K, P-core base'}
+- {source_id: '115765', key: cores, value: 20, note: 'Core Ultra 7 265K, 8P+12E'}
+- {source_id: '115765', key: threads, value: 20, note: 'Core Ultra 7 265K'}
+- {source_id: '115765', key: cache, value: 30, note: 'Core Ultra 7 265K, L3'}
+- {source_id: '115765', key: tdp, value: 125, note: 'Core Ultra 7 265K, base power'}
+
+- {source_id: '115764', key: base_clock, value: 3.9, note: 'Core Ultra 7 265KF, P-core base'}
+- {source_id: '115764', key: cores, value: 20, note: 'Core Ultra 7 265KF, 8P+12E'}
+- {source_id: '115764', key: threads, value: 20, note: 'Core Ultra 7 265KF'}
+- {source_id: '115764', key: cache, value: 30, note: 'Core Ultra 7 265KF, L3'}
+- {source_id: '115764', key: tdp, value: 125, note: 'Core Ultra 7 265KF, base power'}
+
+- {source_id: '121872', key: base_clock, value: 3.7, note: 'Core Ultra 7 270K Plus, estimate'}
+- {source_id: '121872', key: cores, value: 24, note: 'Core Ultra 7 270K Plus, 8P+16E, estimate'}
+- {source_id: '121872', key: threads, value: 24, note: 'Core Ultra 7 270K Plus, estimate'}
+- {source_id: '121872', key: cache, value: 36, note: 'Core Ultra 7 270K Plus, estimate'}
+- {source_id: '121872', key: tdp, value: 125, note: 'Core Ultra 7 270K Plus, estimate'}
+
+- {source_id: '115767', key: base_clock, value: 3.7, note: 'Core Ultra 9 285K, P-core base'}
+- {source_id: '115767', key: cores, value: 24, note: 'Core Ultra 9 285K, 8P+16E'}
+- {source_id: '115767', key: threads, value: 24, note: 'Core Ultra 9 285K'}
+- {source_id: '115767', key: cache, value: 36, note: 'Core Ultra 9 285K, L3'}
+- {source_id: '115767', key: tdp, value: 125, note: 'Core Ultra 9 285K, base power'}
+
+# Price-list errors in the spec block.
+- {source_id: '109792', key: cores, value: 14, override: true, note: 'i5-14600KF is 6P+8E; source says 20C14T'}
+- {source_id: '109792', key: threads, value: 20, override: true, note: 'i5-14600KF; source says 20C14T'}
+- {source_id: '116472', key: threads, value: 16, override: true, note: 'Ryzen 7 9800X3D is 8C16T; source says 8C12T'}

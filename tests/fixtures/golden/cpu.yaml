@@ -1,0 +1,50 @@
+# Golden rows: {source_id: {csv_column: expected}}. "<non-empty>" = LLM fill, presence only.
+'068336':
+  source: 1sm_price.xlsx
+  price_list_date: '2026-10-06'
+  section_path: Комплектующие/Процессоры/Процессоры Intel
+  name_raw: '<068336> Процессор LGA 1151 Intel  Pentium G4400 (3.3/3Mb/54W/HD510/2C2T) OEM [CM8066201927306 S R2DC]'
+  name: Процессор LGA 1151 Intel Pentium G4400 (3.3/3Mb/54W/HD510/2C2T) OEM
+  model_code: CM8066201927306 S R2DC
+  price: '2490.00'
+  availability: in_stock
+  brand: Intel
+  socket: LGA1151
+  series: Pentium
+  model: Pentium G4400
+  base_clock_ghz: '3.3'
+  cores: '2'
+  threads: '2'
+  cache_mb: '3'
+  tdp_w: '54'
+  integrated_graphics: 'true'
+'104553':
+  brand: Intel
+  socket: LGA1700
+  series: Core i5
+  model: Core i5-13400F
+  base_clock_ghz: '2.5'
+  cores: '10'
+  threads: '16'
+  integrated_graphics: 'false'
+'113009':
+  brand: AMD
+  socket: AM5
+  series: Ryzen 5
+  model: Ryzen 5 7500F
+  base_clock_ghz: '3.7'
+  cores: '6'
+  threads: '12'
+  integrated_graphics: 'false'
+'116273':
+  brand: Intel
+  socket: LGA1851
+  series: Core Ultra 5
+  model: Core Ultra 5 225
+  integrated_graphics: 'true'
+  base_clock_ghz: <non-empty>
+  cores: <non-empty>
+  threads: <non-empty>
+'109792':
+  cores: '14'
+  threads: '20'

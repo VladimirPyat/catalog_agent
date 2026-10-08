@@ -1,0 +1,100 @@
+# Category bundle: CPU. Rules run on the cleaned `name` (or `section`); first match wins.
+slug: cpu
+slug_alt: [процессор, процессоры, ЦП, ЦПУ, проц, CPU]
+label: Процессоры
+attributes:
+  - key: brand
+    key_alt: [производитель, бренд, марка, vendor]
+    label: Производитель
+    type: enum
+    agent_filterable: true
+    rules:
+      - {pattern: '\b(Intel|AMD)\b'}
+
+  - key: socket
+    key_alt: [сокет, разъём, гнездо, socket]
+    label: Сокет
+    type: enum
+    agent_filterable: true
+    rules:
+      - {pattern: 'LGA\s?(\d{3,4})', template: 'LGA\1'}
+      - {pattern: 'Socket-(AM\d)'}
+
+  - key: series
+    key_alt: [серия, линейка, семейство]
+    label: Серия
+    type: enum
+    agent_filterable: true
+    rules:
+      - {pattern: 'Intel\s+(Pentium|Celeron)\b'}
+      - {pattern: '\b(i[3579])-\d{4,5}', template: 'Core \1'}
+      - {pattern: '\bCore Ultra (\d)\b', template: 'Core Ultra \1'}
+      - {pattern: 'AMD\s+(Sempron|Athlon)\b'}
+      - {pattern: '\bRyzen (\d)\b', template: 'Ryzen \1'}
+
+  - key: model
+    key_alt: [модель]
+    label: Модель
+    type: str
+    agent_filterable: true
+    rules:
+      - {pattern: 'Intel\s+((?:Pentium|Celeron) G\d{4})'}
+      - {pattern: '\b(i[3579]-\d{4,5}[A-Z]*)', template: 'Core \1'}
+      - {pattern: '\b(Core Ultra \d \d{3}[A-Z]*(?: Plus)?)'}
+      - {pattern: 'AMD\s+((?:Ryzen \d|Athlon|Sempron X2) \w+(?: PRO)?)'}
+
+  # Spec block "(3.3/3Mb/54W/HD510/2C2T)": GHz / L3 MB / TDP W / [iGPU] / cores C threads T.
+  - key: base_clock
+    key_alt: [частота, базовая частота, тактовая частота]
+    label: Базовая частота
+    type: num
+    unit: GHz
+    agent_filterable: true
+    rules:
+      - {pattern: '\((\d+(?:\.\d+)?)/\d+Mb/\d+W/(?:[^/()]+/)?\d+C\d+T\)'}
+
+  - key: cores
+    key_alt: [ядра, количество ядер, ядер]
+    label: Ядра
+    type: num
+    agent_filterable: true
+    rules:
+      - {pattern: '\(\d+(?:\.\d+)?/\d+Mb/\d+W/(?:[^/()]+/)?(\d+)C\d+T\)'}
+
+  - key: threads
+    key_alt: [потоки, количество потоков, потоков]
+    label: Потоки
+    type: num
+    agent_filterable: true
+    rules:
+      - {pattern: '\(\d+(?:\.\d+)?/\d+Mb/\d+W/(?:[^/()]+/)?\d+C(\d+)T\)'}
+
+  - key: cache
+    key_alt: [кэш, кеш, L3]
+    label: Кэш L3
+    type: num
+    unit: MB
+    agent_filterable: false
+    rules:
+      - {pattern: '\(\d+(?:\.\d+)?/(\d+)Mb/\d+W/(?:[^/()]+/)?\d+C\d+T\)'}
+
+  - key: tdp
+    key_alt: [TDP, тепловыделение]
+    label: Тепловыделение
+    type: num
+    unit: W
+    agent_filterable: false
+    rules:
+      - {pattern: '\(\d+(?:\.\d+)?/\d+Mb/(\d+)W/(?:[^/()]+/)?\d+C\d+T\)'}
+
+  - key: integrated_graphics
+    key_alt: [встроенная графика, встроенное видео, iGPU, графическое ядро]
+    label: Встроенная графика
+    type: bool
+    agent_filterable: true
+    default: false
+    rules:
+      - {pattern: '\bi[3579]-\d{4,5}[A-Z]*F\b', value: false}
+      - {pattern: '\bCore Ultra \d \d{3}K?F\b', value: false}
+      - {pattern: '/(?:U?HD\d{3}|Vega \d+|Radeon[^/]*)/\d+C\d+T\)', value: true}
+      - {pattern: '\bCore Ultra \d \d{3}', value: true}

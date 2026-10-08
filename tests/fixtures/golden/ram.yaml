@@ -1,0 +1,29 @@
+# Golden rows: {source_id: {csv_column: expected}}.
+'101359':
+  brand: Patriot
+  memory_type: DDR3
+  form_factor: DIMM
+  capacity_gb: '16'
+  modules: '2'
+  frequency_mhz: '1600'
+'104924':
+  brand: Kingston
+  memory_type: DDR5
+  form_factor: DIMM
+  capacity_gb: '32'
+  modules: '1'
+  frequency_mhz: '5200'
+  cas_latency: '40'
+'102184':
+  brand: Digma
+  memory_type: DDR3
+  form_factor: SODIMM
+  capacity_gb: '4'
+  modules: '1'
+  frequency_mhz: '1600'
+  cas_latency: ''
+'101902':
+  modules: '2'
+  capacity_gb: '32'
+'122703':
+  brand: Silicon Power

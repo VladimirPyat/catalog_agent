@@ -1,0 +1,65 @@
+# Category bundle: graphics cards.
+slug: gpu
+slug_alt: [видеокарта, видеокарты, видюха, графический ускоритель, GPU]
+label: Видеокарты
+attributes:
+  - key: brand
+    key_alt: [производитель, бренд, марка, вендор карты]
+    label: Производитель
+    type: enum
+    agent_filterable: true
+    rules:
+      - {pattern: '^Видеокарта\s+\d+Gb\s+(\S+)'}
+    normalize:
+      AFOX: []
+      ASUS: []
+      Biostar: []
+      Gigabyte: []
+      MSI: []
+      Palit: []
+      Sapphire: []
+      Sinotex: []
+      Zotac: []
+
+  - key: gpu_vendor
+    key_alt: [производитель чипа, NVIDIA или AMD, вендор чипа]
+    label: Производитель чипа
+    type: enum
+    agent_filterable: true
+    derive:
+      from: gpu_model
+      map: {NVIDIA: '^(GT|GTX|RTX) ', AMD: '^(R\d|RX) '}
+
+  - key: gpu_model
+    key_alt: [видеочип, графический процессор, чип, модель видеокарты]
+    label: Видеочип
+    type: enum
+    agent_filterable: true
+    rules:
+      - {pattern: '\(((?:GF|GTX|GT|RTX|RX|R\d)\s?\d{3,4}(?:Ti|Super)?)\)', transform: gpu_chip}
+
+  - key: vram
+    key_alt: [видеопамять, объём памяти, память]
+    label: Объём видеопамяти
+    type: num
+    unit: GB
+    agent_filterable: true
+    rules:
+      - {pattern: '^Видеокарта\s+(\d+)Gb'}
+
+  - key: memory_type
+    key_alt: [тип памяти, тип видеопамяти]
+    label: Тип памяти
+    type: enum
+    agent_filterable: true
+    rules:
+      - {pattern: '\b(G?DDR\dX?)\b'}
+
+  - key: bus_width
+    key_alt: [шина, разрядность шины, ширина шины]
+    label: Шина памяти
+    type: num
+    unit: bit
+    agent_filterable: false
+    rules:
+      - {pattern: '\b(\d{2,3})-?bit\b'}

@@ -1,0 +1,46 @@
+# LLM gap fill (stage_0 §6): values the price list does not state, written by the agent
+# from reference specs. Applied after rules; `override: true` replaces a rule value.
+- {source_id: '115920', key: bus_width, value: 96, note: 'RTX 3050 6GB reference bus'}
+- {source_id: '115922', key: bus_width, value: 96, note: 'RTX 3050 6GB reference bus'}
+- {source_id: '115945', key: bus_width, value: 256, note: 'RTX 5070 Ti reference bus'}
+- {source_id: '115950', key: bus_width, value: 192, note: 'RTX 5070 reference bus'}
+- {source_id: '116243', key: bus_width, value: 256, note: 'RX 9070 reference bus'}
+- {source_id: '116775', key: bus_width, value: 192, note: 'RTX 5070 reference bus'}
+- {source_id: '116776', key: bus_width, value: 192, note: 'RTX 5070 reference bus'}
+- {source_id: '116777', key: bus_width, value: 192, note: 'RTX 5070 reference bus'}
+- {source_id: '116780', key: bus_width, value: 192, note: 'RTX 5070 reference bus'}
+- {source_id: '116852', key: bus_width, value: 256, note: 'RTX 5070 Ti reference bus'}
+- {source_id: '117155', key: bus_width, value: 128, note: 'RTX 5060 Ti reference bus'}
+- {source_id: '117283', key: bus_width, value: 128, note: 'RTX 5060 reference bus'}
+- {source_id: '117284', key: bus_width, value: 128, note: 'RTX 5060 reference bus'}
+- {source_id: '117285', key: bus_width, value: 128, note: 'RTX 5060 reference bus'}
+- {source_id: '117287', key: bus_width, value: 128, note: 'RTX 5060 Ti reference bus'}
+- {source_id: '117290', key: bus_width, value: 128, note: 'RTX 5060 Ti reference bus'}
+- {source_id: '117296', key: bus_width, value: 128, note: 'RTX 5060 reference bus'}
+- {source_id: '117299', key: bus_width, value: 128, note: 'RTX 5060 Ti reference bus'}
+- {source_id: '117302', key: bus_width, value: 128, note: 'RTX 5060 reference bus'}
+- {source_id: '117309', key: bus_width, value: 128, note: 'RTX 5060 Ti reference bus'}
+- {source_id: '117360', key: bus_width, value: 64, note: 'GT 210 reference bus'}
+- {source_id: '118128', key: bus_width, value: 128, note: 'RTX 5060 Ti reference bus'}
+- {source_id: '118145', key: bus_width, value: 128, note: 'RTX 5060 reference bus'}
+- {source_id: '118146', key: bus_width, value: 128, note: 'RTX 5060 Ti reference bus'}
+- {source_id: '118148', key: bus_width, value: 128, note: 'RTX 5060 reference bus'}
+- {source_id: '118150', key: bus_width, value: 128, note: 'RTX 5060 reference bus'}
+- {source_id: '118165', key: bus_width, value: 128, note: 'RTX 5060 Ti reference bus'}
+- {source_id: '118407', key: bus_width, value: 192, note: 'RTX 5070 reference bus'}
+- {source_id: '118628', key: bus_width, value: 192, note: 'RTX 5070 reference bus'}
+- {source_id: '119307', key: bus_width, value: 128, note: 'RTX 5060 reference bus'}
+- {source_id: '119351', key: bus_width, value: 256, note: 'RTX 5070 Ti reference bus'}
+- {source_id: '119955', key: bus_width, value: 256, note: 'RTX 5070 Ti reference bus'}
+- {source_id: '119971', key: bus_width, value: 128, note: 'RTX 5060 reference bus'}
+- {source_id: '120645', key: bus_width, value: 128, note: 'RTX 5060 reference bus'}
+- {source_id: '121028', key: bus_width, value: 192, note: 'RTX 5070 reference bus'}
+- {source_id: '121106', key: bus_width, value: 128, note: 'RTX 5060 reference bus'}
+- {source_id: '121294', key: bus_width, value: 256, note: 'RTX 5070 Ti reference bus'}
+- {source_id: '121607', key: bus_width, value: 192, note: 'RTX 5070 reference bus'}
+- {source_id: '122279', key: bus_width, value: 128, note: 'RTX 5060 reference bus'}
+- {source_id: '122363', key: bus_width, value: 128, note: 'RTX 5060 reference bus'}
+- {source_id: '122581', key: bus_width, value: 192, note: 'RTX 3060 12GB reference bus'}
+- {source_id: '122707', key: bus_width, value: 64, note: 'GT 210 reference bus'}
+- {source_id: '123072', key: bus_width, value: 192, note: 'RTX 3060 12GB reference bus'}
+- {source_id: '123236', key: bus_width, value: 128, note: 'RTX 5060 reference bus'}

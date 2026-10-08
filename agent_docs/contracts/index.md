@@ -8,4 +8,6 @@
 | [agent_reply](agent_reply.md) | agent → api/web, eval | S2 | DRAFT (Architect v3) |
 | [eval_dataset](eval_dataset.md) | eval data → runner | S4 | DRAFT (Architect v3) |
 
-Not yet written (boundary not clear): `db_schema` (S0, @Planner), `llm_engine` (S2, @Planner).
+| [db_schema](db_schema.md) | db import → executor / taxonomy | S0 | APPROVED (S0, built in S0-B) |
+
+Not yet written (boundary not clear): `llm_engine` (S2, @Planner).

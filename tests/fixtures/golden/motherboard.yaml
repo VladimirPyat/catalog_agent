@@ -1,0 +1,34 @@
+# Golden rows: {source_id: {csv_column: expected}}.
+'097040':
+  brand: ASRock
+  platform: AMD
+  socket: AM4
+  chipset: B550
+  form_factor: mATX
+  memory_type: DDR4
+  memory_slots: '4'
+  wifi: 'false'
+'116856':
+  brand: ASUS
+  platform: AMD
+  socket: AM5
+  chipset: B850
+  form_factor: mini-ITX
+  memory_type: DDR5
+  memory_slots: '2'
+  wifi: 'true'
+'112313':
+  brand: ASUS
+  platform: Intel
+  socket: LGA1700
+  chipset: H610
+  form_factor: mATX
+  memory_type: DDR5
+  memory_slots: '2'
+'081273':
+  brand: Esonic
+  socket: LGA775
+  chipset: G41
+  memory_type: DDR3
+'122365':
+  wifi: 'true'

@@ -1,0 +1,30 @@
+# Golden rows: {source_id: {csv_column: expected}}. "<non-empty>" = LLM fill, presence only.
+'117290':
+  brand: MSI
+  gpu_vendor: NVIDIA
+  gpu_model: RTX 5060 Ti
+  vram_gb: '8'
+  memory_type: GDDR7
+  bus_width_bit: <non-empty>
+  availability: on_order
+'122707':
+  brand: AFOX
+  gpu_vendor: NVIDIA
+  gpu_model: GT 210
+  vram_gb: '1'
+  memory_type: GDDR2
+'116243':
+  brand: ASUS
+  gpu_vendor: AMD
+  gpu_model: RX 9070
+  vram_gb: '16'
+  memory_type: GDDR6
+'111158':
+  gpu_model: GTX 1660 Super
+  vram_gb: '6'
+  bus_width_bit: '192'
+'099813':
+  brand: Sinotex
+  gpu_vendor: AMD
+  gpu_model: R5 230
+  bus_width_bit: '64'
