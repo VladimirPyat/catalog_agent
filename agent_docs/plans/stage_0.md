@@ -1,11 +1,12 @@
 # Stage 0 — Catalog data
 
-Status: S0-A APPROVED (user ✅ 2026-10-08: filters, scope, CSV) · `db_schema` APPROVED with edits · S0-A ready to implement · Masterplan v3.2 row S0.
+Status: S0-A DONE (2026-10-08) · S0-B APPROVED (§10, user ✅ Q16–Q18) → `instructions/coder_0.md`, `instructions/tester_0.md` · Masterplan v3.2 row S0.
 Changelog:
 - pass 1 (2026-10-07): price-list analysis, candidate filters, availability map, CSV columns, work breakdown.
 - pass 2 (2026-10-08): user answers Q1–Q10; filter lists narrowed; SAS/U.3 dropped; warranty dropped; LLM gap fill; `catalog_csv` refined.
 - pass 3 (2026-10-08): user ✅ filter tables; `agent_filterable` flag; server-class drives + ECC Reg dropped (999 rows); LLM fill by the agent in chat; S0-A implementation spec (§8); `db_schema` contract drafted.
 - pass 4 (2026-10-08): `db_schema` ✅ with edits — no `sort_order`; `source` = file name; price decimal(12,2) (`2490.00` in CSV); aliases `slug_alt`/`key_alt` authored in category YAML; `is_deleted` + import flag `--missing keep|mark-deleted`.
+- pass 5 (2026-10-08): S0-A done; user accepts LLM-estimated fill values for MVP without expert review; S0-B plan (§10) with coder + tester instructions; `taxonomy` contract refined; `db_schema` origin source = fill files.
 
 Scratch analysis output (ignored, re-creatable): `data/tmp/s0_headers.txt`, `data/tmp/s0_names_<category>.txt`.
 
@@ -284,4 +285,64 @@ Defaults: base CSV → `data/tmp/catalog_base/`, final CSV → `data/catalog_rea
 - Q4 + pass 3: filter tables approved; secondary attributes (`cache`, `tdp`, `bus_width`, `wifi`, `cas_latency`, `read_speed`, `write_speed`) are stored but `agent_filterable: false` until after S4.
 - Q14 brand = regular attribute. Q15 soft delete `is_deleted`; S0-B import flag `--missing keep|mark-deleted` (default keep, no hard delete).
 - DB review: no `sort_order`; `source` = file name; price decimal(12,2); aliases `slug_alt` / `key_alt` in category YAML → DB.
+- Pass 5: LLM-estimated fill values are accepted for MVP without expert review (the catalog is based on a real price list; no obvious fakes).
 - Q5 `Транзит` = `on_order`; no lead time; English codes. Q6 one CSV per category. Q7 rules in `config/categories/<slug>.yaml`. Q8/Q12 LLM fill written by the agent in chat. Q9 no warranty. Q10 `.gitignore` needs no change. Q13 `integrated_graphics` kept and agent-filterable.
+
+## 10. S0-B — DB, import, taxonomy (APPROVED, pass 5)
+
+User ✅ 2026-10-08: Q16 minimal `find_products` / `count_products` now, tools with statuses/options/relax in S1; Q17 and Q18 as proposed below.
+
+Executed by @Coder (`instructions/coder_0.md`) then @Tester (`instructions/tester_0.md`) — user request 2026-10-08. Contracts: `db_schema` (APPROVED), `taxonomy` (REFINED, waiting ✅). Inputs: `data/catalog_ready/*.csv` (S0-A output, tracked), `config/categories/*.yaml`, `*.fill.yaml`. No new dependencies (sqlalchemy, alembic, pydantic-settings installed). No new top-level folders: `src/{core,db,catalog}/` and `alembic/` are in `Project folders`; `alembic.ini` sits in the project root (standard place; the `tooling.mdc` command `alembic upgrade head` runs from the root).
+
+### 10.1 Components
+
+| Piece | Path | What |
+|---|---|---|
+| settings | `src/core/settings.py` | pydantic-settings `Settings.database_url` (env `DATABASE_URL`, default `sqlite:///data/db/catalog.db`); a relative SQLite path resolves against the project root, parent dir created on engine creation |
+| ORM | `src/db/orm.py` | 4 tables exactly per `db_schema` (types, nullability, check constraints, unique keys, indexes) |
+| session | `src/db/session.py` | `make_engine(url)` (SQLite → `PRAGMA foreign_keys=ON` on connect), `make_session_factory(engine)` |
+| migrations | `alembic.ini`, `alembic/env.py`, `alembic/versions/0001_initial.py` | URL: `-x db_url=…` → `config.attributes["db_url"]` (tests) → settings; `render_as_batch=True`; `target_metadata = Base.metadata`; migration matches the ORM (autogenerate diff after upgrade is empty) |
+| import | `dev/catalog_build/importer.py` + CLI `import` | per `db_schema` § Import: upsert categories/attributes from config, products by `source_id`, replace values; `--missing keep\|mark-deleted`; origin from fill files; idempotent; summary per category (inserted, updated, unchanged, restored, missing kept/marked, values) |
+| taxonomy build | `dev/catalog_build/taxonomy_build.py` + CLI `taxonomy` | DB + config → `data/taxonomy/taxonomy.json` + `.sha256` per `taxonomy` contract; `--db-url`, `--out-dir` |
+| taxonomy runtime | `src/catalog/taxonomy.py` | pydantic models of the JSON, `load_taxonomy(path)`, `validate_filters(tax, category, filters)` per contract |
+| filter query (Q16) | `src/catalog/query.py` | `find_products(session, category, filters, *, limit=None) -> list[Product]` and `count_products(...)` for **validated** filters: `$eq`/`$in`/`$gte`/`$lte` on EAV values, `is_deleted = false`, order by price asc then `source_id`. No statuses, options, relax — those are S1 |
+
+`src/` never imports `dev/`. `dev/catalog_build` reuses `schemas.load_category` / `load_fill` and `AttributeCfg.column` for CSV column names.
+
+### 10.2 Value mapping CSV → `product_attributes`
+
+| type | CSV cell | value_str | value_num | unit |
+|---|---|---|---|---|
+| num | `3.3` | `3.3` (as in CSV) | 3.3 | `attributes.unit` |
+| enum / str | `RTX 5060 Ti` | same | null | null |
+| bool | `true` / `false` | same | 1 / 0 | null |
+
+Empty cell → no row. Parse failure, enum outside `allowed`, bool not `true`/`false` → that category's transaction rolls back, error names `source_id` + column.
+
+### 10.3 Commands (after S0-B)
+
+```
+uv run --locked alembic upgrade head
+uv run --locked python -m dev.catalog_build import [--category SLUG] [--missing keep|mark-deleted]
+uv run --locked python -m dev.catalog_build taxonomy
+```
+
+`scripts/dev/*` stay read-only for the DB; DB writes run only via the commands above. Tests never touch `data/db/catalog.db` / `data/taxonomy/` — they use `tmp_path` (`-x db_url` / `config.attributes`, `--out-dir`).
+
+### 10.4 Tests (@Tester, offline, real CSV)
+
+- `tests/integration/test_db_schema.py`: upgrade head on an empty tmp DB; autogenerate diff empty; downgrade base → upgrade head works; FK pragma on.
+- `tests/integration/test_db_import.py`: per category DB rows = CSV rows; value rows per key = non-empty cells; price `Decimal` equal to CSV; origin `llm` count per category = matching fill entries (cpu 48, gpu 44, motherboard 1, storage 3); re-import changes nothing (`imported_at` unchanged); `mark-deleted` with one row removed from a tmp CSV copy marks exactly that row, `keep` marks none, re-adding restores it; contract errors (extra CSV column, missing column, bad availability, bad number) fail without partial writes.
+- `tests/integration/test_taxonomy.py`: file deterministic (two builds byte-identical, hash file matches); only agent-filterable keys in `attributes`; every count = `count_products` with `$eq`; reachability per contract; deleted products excluded.
+- `tests/unit/test_taxonomy_validator.py`: every error reason; case-insensitive enum normalisation; num `$gte`/`$lte` with any number; several ops per key.
+- `tests/integration/test_catalog_search.py` — "find products like a shop user": ≥ 2 scenarios per category, expected `source_id` sets computed independently from the CSV with plain `csv` code (oracle), compared with `find_products`; plus anchor ids from golden rows (e.g. cpu `{socket: LGA1151}` contains `068336`; gpu `{gpu_model: RTX 5060 Ti, brand: MSI}` contains `117290`; storage `{storage_type: HDD, form_factor: 2.5"}` contains `092415`), a combined numeric range (`ram {memory_type: DDR5, capacity: {$gte: 32}}`), an empty result, and `applies_when` (`rpm` only on HDD).
+
+### 10.5 Done when (S0-B = S0 exit)
+
+`alembic upgrade head` creates `data/db/catalog.db`; `import` loads 999 products (cpu 62, gpu 105, motherboard 202, ram 283, storage 347); `taxonomy` writes `taxonomy.json` + hash; `scripts/dev/check.sh` green incl. the tests above; manuals updated (architecture: db / taxonomy / query; configuration_guide: `DATABASE_URL`; quickstart: DB build commands); `TEST_PASS` in progress.
+
+### 10.6 Open questions (pass 5)
+
+- Q16 "Tools" in this stage: the agent tools with statuses/options/relaxation are S1 (masterplan). Proposal: S0-B adds only `find_products` / `count_products` for validated filters so the tester can find real products by filters; S1 builds the tools on top of it.
+- Q17 Taxonomy content: agent view = only `agent_filterable` attributes (others listed as `card_attributes`); numeric attributes get both `range` and the value list with counts.
+- Q18 Validator strictness: enum values matched case-insensitively and returned in canonical spelling; numeric `$eq`/`$in` must hit an existing value, `$gte`/`$lte` accept any number.

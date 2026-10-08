@@ -3,7 +3,7 @@
 | Contract | Boundary | Stage | Status |
 |---|---|---|---|
 | [catalog_csv](catalog_csv.md) | catalog_prep → extract / db | S0 | REFINED in stage S0 |
-| [taxonomy](taxonomy.md) | taxonomy → agent (prompt) and validator | S0 | DRAFT (Architect v3) |
+| [taxonomy](taxonomy.md) | taxonomy → agent (prompt) and validator | S0 | APPROVED (S0, built in S0-B) |
 | [tools_api](tools_api.md) | agent → executor | S1 | DRAFT (Architect v3) |
 | [agent_reply](agent_reply.md) | agent → api/web, eval | S2 | DRAFT (Architect v3) |
 | [eval_dataset](eval_dataset.md) | eval data → runner | S4 | DRAFT (Architect v3) |

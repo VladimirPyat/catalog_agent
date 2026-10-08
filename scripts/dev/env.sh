@@ -10,6 +10,8 @@ export TMPDIR="$_project_root/.cache/tmp"
 export UV_CACHE_DIR="$_project_root/.cache/uv"
 export RUFF_CACHE_DIR="$_project_root/.cache/ruff"
 export MYPY_CACHE_DIR="$_project_root/.cache/mypy"
+# Runtime modules (core, db, catalog, ...) live directly in src/; dev/ is imported from the root.
+export PYTHONPATH="$_project_root/src:$_project_root${PYTHONPATH:+:$PYTHONPATH}"
 
 mkdir -p "$TMPDIR" "$UV_CACHE_DIR" "$RUFF_CACHE_DIR" "$MYPY_CACHE_DIR"
 

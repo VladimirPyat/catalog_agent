@@ -5,8 +5,10 @@ Changelog:
 - S0 draft (2026-10-08).
 - S0 edits (2026-10-08, user): `sort_order` dropped; `source` = price-list file name; `name` vs `name_raw` clarified; price `Numeric(12,2)`; aliases `slug_alt` / `key_alt`; soft delete `products.is_deleted`; import flag for products missing from a new price list.
 
+- S0 pass 5 (2026-10-08, planner): `origin` is derived from `config/categories/<slug>.fill.yaml` (the extract report lives in an ignored folder); import options `--csv-dir`, `--db-url`; import requires the schema at alembic head.
+
 - Purpose: storage of the catalog for the executor (S1) and the taxonomy builder; one EAV model for all categories (D-004), so a new category needs config only (D-012).
-- Producer: S0-B import (`dev/catalog_build import`) from `data/catalog_ready/<slug>.csv` + `config/categories/<slug>.yaml` + extract report (origins). Consumers: `src/catalog` (taxonomy loader, validator, executor), eval.
+- Producer: S0-B import (`dev/catalog_build import`) from `data/catalog_ready/<slug>.csv` + `config/categories/<slug>.yaml` + `<slug>.fill.yaml` (origin: a non-empty cell whose value equals a fill entry for the same `source_id` + `key` → `llm`, otherwise `rule`; `manual` is reserved). Consumers: `src/catalog` (taxonomy loader, validator, executor), eval.
 - Engine: SQLAlchemy 2.x ORM in `src/db/`, alembic migrations in `alembic/`, `DATABASE_URL` (default `sqlite:///data/db/catalog.db`). Portable SQL only, so Postgres = URL change. SQLite: `PRAGMA foreign_keys=ON` on connect.
 
 ## Tables
@@ -85,8 +87,10 @@ Tag tables (`tags`, `product_tags`, `tag_rules`) come with a later migration in 
 ## Import / update (S0-B dev script)
 
 ```
-uv run --locked python -m dev.catalog_build import [--category SLUG] [--missing keep|mark-deleted]
+uv run --locked python -m dev.catalog_build import [--category SLUG] [--missing keep|mark-deleted] [--csv-dir DIR] [--db-url URL]
 ```
+
+- Defaults: `--csv-dir data/catalog_ready`, `--db-url` from `DATABASE_URL` (settings). The schema must already be at alembic head (`uv run --locked alembic upgrade head`); otherwise the import stops with a hint.
 
 - Per category, one transaction: upsert `categories` and `attributes` from config; upsert `products` by `source_id` (a returning product gets `is_deleted = false`); replace its `product_attributes` rows.
 - Products of the category that are in the DB but not in the CSV:
