@@ -8,6 +8,9 @@ import pytest
 
 from catalog.taxonomy import Taxonomy, validate_filters
 
+SCALAR_OPS = ["$eq", "$in"]
+NUM_OPS = ["$eq", "$in", "$gte", "$lte"]
+
 TAX = Taxonomy.model_validate(
     {
         "version": 1,
@@ -22,17 +25,18 @@ TAX = Taxonomy.model_validate(
                 "attributes": [
                     {
                         "key": "gpu_model", "label": "Видеочип", "key_alt": [], "type": "enum",
-                        "unit": None, "applies_when": None,
+                        "unit": None, "applies_when": None, "ops": SCALAR_OPS,
                         "values": [{"value": "RTX 5060 Ti", "count": 6}, {"value": "GT 210", "count": 4}],
                     },
                     {
                         "key": "vram", "label": "Память", "key_alt": [], "type": "num", "unit": "GB",
-                        "applies_when": None, "range": {"min": 1, "max": 16},
+                        "applies_when": None, "ops": NUM_OPS, "range": {"min": 1, "max": 16},
                         "values": [{"value": 1, "count": 4}, {"value": 8, "count": 5}, {"value": 16, "count": 1}],
                     },
                     {
                         "key": "lhr", "label": "LHR", "key_alt": [], "type": "bool", "unit": None,
-                        "applies_when": None, "values": [{"value": True, "count": 3}, {"value": False, "count": 7}],
+                        "applies_when": None, "ops": SCALAR_OPS,
+                        "values": [{"value": True, "count": 3}, {"value": False, "count": 7}],
                     },
                 ],
                 "card_attributes": [{"key": "bus_width", "label": "Шина", "unit": "bit"}],
@@ -75,13 +79,13 @@ def test_unknown_category_and_key() -> None:
 @pytest.mark.parametrize(
     ("filters", "allowed"),
     [
-        ({"gpu_model": {"$gte": "RTX"}}, ["$eq", "$in"]),
-        ({"vram": {"$like": 8}}, ["$eq", "$in", "$gte", "$lte"]),
-        ({"lhr": {"$lte": True}}, ["$eq", "$in"]),
+        ({"gpu_model": {"$gte": "RTX"}}, SCALAR_OPS),
+        ({"vram": {"$like": 8}}, NUM_OPS),
+        ({"lhr": {"$lte": True}}, SCALAR_OPS),
     ],
 )
 def test_bad_op(filters: dict[str, Any], allowed: list[str]) -> None:
-    """[VAL-3]"""
+    """[VAL-3] allowed = `ops` атрибута (S1)."""
     result = validate_filters(TAX, "gpu", filters)
     assert [(e.reason, e.allowed) for e in result.errors] == [("bad_op", allowed)]
 

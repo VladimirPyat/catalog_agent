@@ -1,10 +1,110 @@
 # Contract: agent_reply
 
-Status: DRAFT (Architect v3)
+Status: REFINED in stage S2 (2026-10-10). Awaiting implementation + TEST_PASS → STABLE.
+Changelog:
+- Architect v3 draft: results | clarify | compromise | out_of_scope.
+- S2 (2026-10-10): frozen dialog — statuses for gates + classifier + search; template messages; no compromise; finish protocol; state in code; error public after retries.
 
-- Purpose: the single shape the agent returns to the UI and to eval.
-- Input: user text + session state {category, filters, tags, history}.
-- Output: {status results|clarify|compromise|out_of_scope, message (Russian), options [{label, value, count}], products [executor output only], state (after the turn), trace_id}.
-- Errors: LLM/provider failure → status `error` with a user-safe message; trace keeps details.
-- Success check: product ids ⊂ DB; options come from executor/taxonomy; every turn has a trace line.
-- Open points (S2): state operations; whether `error` is a public status.
+- Purpose: the single shape the agent returns to the UI (S3), live tests, and later eval (S4).
+- Producer: `src/agent/` orchestrator. Consumers: api/web (S3), `tests/live/`, eval runner (S4).
+- Input: user text + session state (see State). Pre-agent gate may short-circuit without LLM.
+
+## Public reply
+
+```json
+{
+  "status": "<see table>",
+  "reason": "<optional machine reason>",
+  "message": "<Russian template text>",
+  "category": "<slug or null>",
+  "applied": {},
+  "count": null,
+  "options": [{"label": "", "value": "", "count": 0}],
+  "products": [{"id": 0}],
+  "state": {},
+  "trace_id": "<string>"
+}
+```
+
+Rules:
+- `message` is always a **template** chosen by code from `status` (+ `reason`). The LLM does not author user-facing prose in S2.
+- `products` = executor ids only (enriched to cards in S3). Never model-invented.
+- `applied` / `count` / `category` filled when a search ran (incl. empty/too_many); required in logs/API for empty searches.
+- `options` from `get_options` / taxonomy for clarify; else `[]`.
+- `compromise` is **not** a public status in S2 (nearest-match dropped).
+
+### Status table
+
+| status | reason (optional) | When |
+|---|---|---|
+| `bad_input` | — | Pre-gate: empty / no usable text |
+| `abuse_suspect` | — | Pre-gate: JSON object or base64-like; or clear hack attempt |
+| `out_of_scope` | — | Classifier: not PC-component selection |
+| `category_unsupported` | — | In-domain but slug not in MVP taxonomy; message lists available categories |
+| `multiclass_unsupported` | — | Multi-category / full PC build stub; next turn → phase 1 |
+| `clarify` | `too_many` | count > max_results and first clarify |
+| `clarify` | `empty` | valid search, count = 0 |
+| `clarify` | `rephrase` | step-cap / max_attempts with nothing deliverable (rare) |
+| `results` | — | 1…max_results, or forced deliver after one too_many clarify |
+| `error` | — | Provider failure or structured-output retries exhausted; user-safe message; details in trace only |
+
+Human-readable scenario copy → `manuals/agent_scenarios.md`.
+
+## Classifier structured output (not the public reply)
+
+```json
+{"disposition": "ok | out_of_scope | category_unsupported | multiclass_unsupported", "category": "<slug>|null"}
+```
+
+- `category` must be a taxonomy/DB **slug** when `disposition=ok`.
+- No user `message` field.
+
+## Search termination (`finish`)
+
+Agent-level structured tool or final parsed object (not a catalog executor tool):
+
+```json
+{
+  "reason": "goal_reached | max_attempts",
+  "outcome": "results | clarify",
+  "clarify_reason": "too_many | empty | rephrase | null"
+}
+```
+
+Code maps finish + session memory → public `status` / `reason` / templates. On invalid JSON: up to `json_retries` then `error`.
+
+## State (code-owned, D-009)
+
+Session fields (minimum):
+
+| Field | Meaning |
+|---|---|
+| `phase` | `classify` \| `search` |
+| `category` | slug or null |
+| `filters` / last `applied` | from executor |
+| `count` | last search count |
+| `ids` | last `get_products` ids (if fetched) |
+| `clarify_used` | too_many clarify already done |
+| `mode` | `dual` \| `single` from config |
+| `history` | compact turn refs (optional for S2) |
+
+Refine: stay in search if the model extracts ≥1 filter for current category; **zero** filters → re-run classifier on the same user text. No separate reset button. New query after delivered results → classify again.
+
+## Errors
+
+- Transport retries: `config/llm` / client (`llm_engine`).
+- After exhaustion → `status=error`.
+- Catalog `invalid` tool results are observations for the model, not public `error`.
+
+## Success check
+
+- Product ids ⊂ DB whenever `products` non-empty.
+- Every user turn has one JSONL trace line (`trace_id`).
+- Status/reason match `manuals/agent_scenarios.md` for the frozen cases.
+- No `compromise`; no LLM-authored `message` in S2.
+
+## Open points
+
+- Exact template strings (Russian) polish in manuals / code map.
+- Optional classifier flag for abuse after gate (secondary).
+- S3: button payloads for clarify options; Show-as-is deferred.

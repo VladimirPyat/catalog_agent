@@ -28,6 +28,8 @@ from catalog.taxonomy import Taxonomy, load_taxonomy, validate_filters
 from dev.catalog_build.importer import run_import
 from dev.catalog_build.taxonomy_build import build_taxonomy, write_taxonomy
 
+PRICE = "price"
+
 
 def test_deterministic_with_hash(engine: Engine, tax_dir: Path, tmp_path: Path) -> None:
     """[TAX-1]"""
@@ -41,21 +43,23 @@ def test_deterministic_with_hash(engine: Engine, tax_dir: Path, tmp_path: Path) 
 
 @pytest.mark.parametrize("slug", SLUGS)
 def test_agent_and_card_attributes(tax: Taxonomy, slug: str) -> None:
-    """[TAX-2]"""
+    """[TAX-2] агентские ключи в порядке YAML + `price` последним (S1)."""
     cfg = category_yaml(slug)["attributes"]
     cat = tax.category(slug)
     assert cat is not None
-    assert [a.key for a in cat.attributes] == [a["key"] for a in cfg if a["agent_filterable"]]
+    assert [a.key for a in cat.attributes] == [a["key"] for a in cfg if a["agent_filterable"]] + [PRICE]
     assert [a.key for a in cat.card_attributes] == [a["key"] for a in cfg if not a["agent_filterable"]]
     assert cat.product_count == EXPECTED_ROWS[slug]
 
 
 @pytest.mark.parametrize("slug", SLUGS)
 def test_counts_sorting_and_range(tax: Taxonomy, session: Session, slug: str) -> None:
-    """[TAX-3]"""
+    """[TAX-3] `price` без `values` пропускается (диапазон цены — [FLT-2])."""
     cat = tax.category(slug)
     assert cat is not None
     for attr in cat.attributes:
+        if attr.key == PRICE:
+            continue
         for item in attr.values:
             check = validate_filters(tax, slug, {attr.key: {"$eq": item.value}})
             assert check.ok and check.filters is not None, check.errors
@@ -85,12 +89,14 @@ def test_integer_numbers_are_json_ints(tax_dir: Path) -> None:
 
 @pytest.mark.parametrize("slug", SLUGS)
 def test_values_match_csv(tax: Taxonomy, slug: str) -> None:
-    """[TAX-4] множества значений = различные непустые ячейки CSV."""
+    """[TAX-4] множества значений = различные непустые ячейки CSV (`price` — не столбец атрибута)."""
     cat = tax.category(slug)
     assert cat is not None
     rows = csv_rows(slug)
     by_key = {a["key"]: (a, col) for a, col in attribute_columns(slug)}
     for attr in cat.attributes:
+        if attr.key == PRICE:
+            continue
         cfg, col = by_key[attr.key]
         expected = {oracle_value(cfg["type"], r[col]) for r in rows if r[col] != ""}
         got = {float(v.value) if attr.type == "num" else v.value for v in attr.values}

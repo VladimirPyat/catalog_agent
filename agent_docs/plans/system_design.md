@@ -1,6 +1,7 @@
 # System design — Catalog search agent
 
 Status: DRAFT (Architect v3, 2026-10-07). Living document: @Planner refines a module's section in the stage that builds it (changelog line per change).
+Changelog: 2026-10-10 — S2 refine `llm` + `agent` (dual/single, templates, finish protocol, `config/agent.yaml`); contracts `agent_reply` / `llm_engine`.
 
 ## Data flow
 
@@ -57,31 +58,35 @@ Offline pipeline (S0): price list → CSV → attributes → DB → taxonomy. On
 - Output: `data/taxonomy/taxonomy.json` + hash — per category: attributes with type, unit, allowed values (with counts) or numeric range; validator result {ok | error with allowed values}. Only `agent_filterable` attributes go into the agent's view and tool schemas; the rest are shown on product cards only (S0 decision 2026-10-08).
 - Depends on: db.
 - Success check: every listed value matches ≥ 1 product; every product is reachable by at least one filter value; unknown names/values rejected.
-- Open points: JSON shape; how much of it goes into the prompt.
+- Open points: how much of it goes into the prompt (S2). S1 proposal pass 2 (pending ✅): `taxonomy.json` = snapshot of runtime `get_all_filters`; `price` pseudo-filter + `ops` per attribute; validator `suggest` (rapidfuzz) — `contracts/taxonomy.md` § S1 additions.
 
-### executor (S1)
-- Purpose: run validated queries; compute status; relax filters for the nearest match.
-- Input: category, filters `{key: {op: value}}` (ops `$eq`, `$in`, `$gte`, `$lte`), limit.
-- Output: {count, status: ok | too_many | empty, options (values with counts for a refiner), products [{id, name, brand, price, availability, key attributes}], relaxed (what was loosened)}.
-- Depends on: db, taxonomy.
-- Success check: tests per operator and status on the real S0 DB; relaxation order respected.
-- Open points: tool list and signatures; thresholds; name/brand token match.
+### executor (S1) — DONE (TEST_PASS 2026-10-09; contract `tools_api` STABLE)
+- Purpose: give the agent the catalog's filters and answer filter queries with counts, value options and product ids (user workflow 2026-10-09: category from prompt → `filters_by_category` → `search_with_filters` → `get_options` / clarify → `get_products`).
+- Input: `get_all_filters(session)` (code); tools `filters_by_category {category}`, `search_with_filters / get_options / get_products {category, filters {key: {op: value}}}` (+ `keys` for options, `limit` for products); `price` is a filter of every category (`$gte` / `$lte`) mapped to `products.price`.
+- Output: `get_all_filters` → per category filters with values/counts or range (= `taxonomy.json`, recomputed at app start / after import); `search_with_filters` → {status found | empty | invalid, applied, count, errors}; `get_options` → value counts per key in the subset; `get_products` → {status found | not_found | invalid, count, ids (internal DB ids: in stock → on order → out of stock, then price, then id), truncated}. Links/cards are built by the backend. No relaxation: zero or too many → the agent shows `applied` and asks to refine. Shapes → `contracts/tools_api.md`.
+- Code: `src/catalog/{filters,executor,query,schemas,tools}.py`; `run_tool(name, args, ctx)` never raises on bad input; `tool_schemas(filters_json, category)` = OpenAI function-calling JSON, category-specific for the three query tools.
+- Settings: none in S1; S2 adds config for the deliver-or-clarify threshold, `max_ids`, id order, step cap.
+- Depends on: db, taxonomy (validator), rapidfuzz (value suggestions).
+- Success check: per operator and status on the real S0 data vs a CSV oracle; id order; deterministic JSON.
+- Open points: S2 — `new_search` / category reset, config; S5 — name search. S1 refinement 2026-10-09 (pass 3, user answers Q1–Q6; relaxation dropped). S1 done 2026-10-09: implemented as above, invalid results keep the full shape with `count: null` (amendment 1).
 
-### llm (S2)
-- Purpose: one client interface over OpenAI-compatible providers; provider/model chosen in `config/llm/`.
-- Input: messages, tool schemas, task config (provider, model, temperature, retries); key from env.
-- Output: assistant message with tool calls; usage (tokens, latency).
-- Depends on: openai, httpx.
-- Success check: live smoke call per configured provider returns a valid tool call.
-- Open points: default model per provider (verify live); retry policy; local llama-cpp later.
+### llm (S2) — REFINED 2026-10-10
+- Purpose: thin OpenAI-compatible client (no pydantic-ai); chat + tool calls + structured parse with own JSON repair retries.
+- Input: messages, tool schemas / response format, task config from `config/llm/` (provider, model, temperature, transport retries, prompt path); API key from env.
+- Output: assistant turn (content and/or tool_calls) + usage (tokens, latency).
+- Depends on: openai, httpx, pydantic (validation only).
+- Success check: live smoke per configured provider; offline tests for transport/JSON retry loops.
+- Open points: verify default model strings live (R5); llama-cpp later. Contract → `llm_engine`.
 
-### agent (S2)
-- Purpose: tool loop (≤ 6 steps) with dialog state kept in code; the model proposes state operations, code validates and executes.
-- Input: user text + session state {category, filters, tags, turn history}.
-- Output: reply {status: results | clarify | compromise | out_of_scope, message, options [{label, value, count}], products [from executor]}; one JSONL trace line per turn (prompt version, tool calls, results, state, tokens, latency).
-- Depends on: llm, taxonomy, executor.
-- Success check: live tests on 15–20 simple queries; product ids always ⊂ DB; every tool call has a result.
-- Open points: state operations; prompt + few-shot; when to clarify vs search.
+### agent (S2) — REFINED 2026-10-10
+- Purpose: orchestrate catalog dialog — pre-gate → classifier → search tool loop (`finish`); dialog state and last search memory in code (D-009); user messages from Russian templates.
+- Modes (`config/agent.yaml`): `dual` (default, two LLM calls) | `single` (merged prompt experiment).
+- Input: user text + session {phase, category, applied, count, ids, clarify_used, history}.
+- Output: `agent_reply` statuses: `bad_input` | `abuse_suspect` | `out_of_scope` | `category_unsupported` | `multiclass_unsupported` | `clarify` (too_many|empty|rephrase) | `results` | `error`. No `compromise`. Products = executor ids only. One JSONL trace line per user turn.
+- Config: `max_results=10`, `max_ids=20`, `step_cap=6`, `json_retries=2` (tunable).
+- Depends on: llm, taxonomy (`category_list` / slug + slug_alt), executor (`run_tool`).
+- Success check: live 15–20+ scenario queries; ids ⊂ DB; templates match manuals; dual mode primary.
+- Open points: live query list; optional slug_alt enrichment; Show button deferred (S3). Contract → `agent_reply`. Human scenarios → `manuals/agent_scenarios.md`.
 
 ### api + web (S3)
 - Purpose: chat endpoint and server-rendered page.

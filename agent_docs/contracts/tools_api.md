@@ -1,10 +1,103 @@
 # Contract: tools_api
 
-Status: DRAFT (Architect v3)
+Status: STABLE (S1 `TEST_PASS` 2026-10-09, 409 tests, `agent_docs/reports/test_1.md`).
+Changelog:
+- Architect v3 draft.
+- S1 pass 1 (2026-10-08): `search_products` with nearest match, cards, text match.
+- S1 pass 2 (2026-10-09): user workflow — `get_all_filters`, `filters_by_category`, `search_with_filters`, `get_options`, `get_products` (ids); price as a filter.
+- S1 pass 3 (2026-10-09): user answers — no relaxation; no config in S1 (deliver-or-clarify threshold → S2); statuses `found | empty | invalid`; internal DB ids; `$in` with several values allowed.
+- S1 amendment 1 (2026-10-09, user decision after test_1): uniform `invalid` shape — every key present; unknown scalars (`count`, `truncated`, `product_count`, `label`) = `null`, collections empty (§ Invalid result shape).
+- STABLE (2026-10-09): implemented and tested in S1. Clarified from fixes D-1…D-4: non-finite or float-overflowing numbers → `bad_type` (results are strict JSON, no NaN/Infinity); price `bad_type` allowed = `["number >= 0"]`; `limit` ≤ 2**63 − 1 (SQLite INTEGER) else `bad_arg`; unknown tool → `{status, errors}` only (no tool shape).
 
-- Purpose: what the agent can ask the catalog; same calls are used by eval to replay gold labels.
-- Input: tool name + JSON args, e.g. {category, filters {key: {op: value}}, limit}; ops `$eq`, `$in`, `$gte`, `$lte`.
-- Output: {count, status ok|too_many|empty, options [{value, count}], products [{id, name, brand, price, availability, attributes}], relaxed [{key, from, to}]}.
-- Errors: validation error from taxonomy returned as a structured observation (field, reason, allowed values); never an exception to the model.
-- Success check: tests per operator and status on the real DB.
-- Open points (S1): tool list (`search`, `get_options`, `get_products`, `find_nearest`), signatures, thresholds, name/brand token match.
+- Purpose: what the agent (S2) can ask the catalog; eval (S4) replays gold tool calls through the same dispatcher. The LLM never writes SQL (D-009); product ids in replies come only from `get_products`; links and cards are built by the backend (S3).
+- Producer: `src/catalog/filters.py` (`get_all_filters`, `category_list`), `src/catalog/executor.py`, `src/catalog/tools.py` (`tool_schemas`, `run_tool`). Consumers: agent (S2), api/web (S3), eval (S4), `dev.catalog_build taxonomy` (snapshot file).
+
+## Agent workflow these tools serve (S2 implements it)
+
+1. Category from the list in the system prompt — no tool call.
+2. `filters_by_category(category)` (S2 may inject the result by code).
+3. Code builds `search_with_filters`, `get_options`, `get_products` schemas for that category.
+4. `search_with_filters` with filters found in the request (several values per key allowed via `$in`).
+5. Zero or too many (threshold from S2 config) → reply shows the applied filters and asks to refine; `get_options` gives value counts for buttons.
+6. `get_products` → ids or `not_found`.
+
+## `get_all_filters(session) -> dict` (code, not a tool)
+
+Computed from the DB (`is_deleted = false`) at app start and after a catalog import; same shape as `taxonomy.json` (contract `taxonomy` § S1 additions: `price` pseudo-filter, `ops`):
+
+```json
+{"categories": [{"slug": "gpu", "label": "Видеокарты", "slug_alt": ["видюха", "GPU"], "product_count": 105,
+  "attributes": [
+    {"key": "gpu_model", "label": "Видеочип", "key_alt": ["чип"], "type": "enum", "unit": null,
+     "applies_when": null, "ops": ["$eq", "$in"], "values": [{"value": "RTX 5060", "count": 15}]},
+    {"key": "price", "label": "Цена", "key_alt": ["цена", "стоимость", "бюджет"], "type": "num", "unit": "RUB",
+     "applies_when": null, "ops": ["$gte", "$lte"], "range": {"min": 2990, "max": 884799}, "values": []}],
+  "card_attributes": [{"key": "bus_width", "label": "Шина памяти", "unit": "bit"}]}]}
+```
+
+`category_list(filters_json)` → `[{slug, label, slug_alt, product_count}]` for the system prompt.
+
+## Common filter args
+
+| Arg | Type | Notes |
+|---|---|---|
+| `category` | str | taxonomy slug |
+| `filters` | object `{key: {op: value}}` | keys = the category's filters incl. `price`; ops per filter `ops`; `$in` = list of 1+ values; checked by `validate_filters`; `{}` allowed (whole category) |
+
+## Tool `filters_by_category`
+
+Args `{category}`. Result `{status: ok | invalid, category, label, product_count, filters: [...attributes of the category as in get_all_filters...], errors}`.
+
+## Tool `search_with_filters`
+
+Args: common. Result:
+
+```json
+{"status": "found", "category": "gpu", "applied": {"gpu_model": {"$in": ["RTX 5070", "RTX 5070 Ti"]}}, "count": 16, "errors": []}
+```
+
+- `status`: `invalid` (errors, no query, `count: null` — § Invalid result shape) | `empty` (`count = 0`) | `found` (`count ≥ 1`). Deliver-or-clarify is decided by the agent against its S2 config threshold.
+- `applied` = normalised filters (canonical enum spelling, numbers as float) — what the agent shows to the user when asking to refine.
+
+## Tool `get_options`
+
+Args: common + `keys` (optional list of filter keys; default = filters of the category not in `filters`, except `price`). Result:
+`{status: ok | empty | invalid, category, applied, count, options: [{key, label, type, unit, values [{value, count}], range {min, max} | null}], errors}` — counts inside the current subset; keys with < 2 distinct values in the subset omitted unless listed in `keys`; enum/str/bool values by count desc then value, ≤ 20 per key; `num` all distinct values ascending + range; `price` → range only, `values: []`. Facet rule: a key listed in `keys` that is also in `filters` is counted over the subset with its own filter removed (shows the alternatives under the other filters).
+
+## Tool `get_products`
+
+Args: common + `limit` (optional int ≥ 1; absent → all ids). Result:
+
+```json
+{"status": "found", "category": "gpu", "applied": {"gpu_model": {"$eq": "RTX 5070"}}, "count": 11, "ids": [412, 398], "truncated": false, "errors": []}
+```
+
+- `status`: `found` | `not_found` (`ids: []`) | `invalid`.
+- `ids` = `products.id` (internal DB id, stable across re-imports); order: availability `in_stock` → `on_order` → `out_of_stock`, then price asc, then id. The order is a function parameter with this default (S2 moves it to config). `truncated` = `count > len(ids)`.
+
+## Dispatcher and schemas
+
+- `run_tool(name, args, ctx) -> dict`: `args` dict or JSON string; `ctx` = session factory + current `get_all_filters` output; JSON-serialisable result; never raises for bad input (unknown tool, bad JSON, wrong arg types, validator errors → `status: invalid`); DB faults raise.
+- `tool_schemas(filters_json, category=None) -> list[dict]` (OpenAI function-calling format `{"type": "function", "function": {"name", "description", "parameters"}}`): without category → `filters_by_category` (`category` enum = slugs); with category → `search_with_filters`, `get_options`, `get_products`, where `filters.properties` = that category's keys, each an object of its `ops` (`$eq`: enum of values, or number for `num`; `$in`: array of the same, `minItems: 1`; `$gte` / `$lte`: number); `additionalProperties: false`; descriptions in English, short.
+
+## Invalid result shape (amendment 1)
+
+On `status: invalid` no query runs, and the result keeps every key of the tool's normal shape (same key order):
+- `count` = `null` (`search_with_filters`, `get_options`, `get_products`); `truncated` = `null` (`get_products`); `product_count` = `null`, `label` = `null` (`filters_by_category`);
+- `applied` = `{}`; `ids` = `[]`; `options` = `[]`; `filters` = `[]`;
+- `category` = the given value if it is a string, else `null`; `errors` non-empty.
+`count: 0` means a valid query with no products (`empty` / `not_found`) and never appears with `invalid`.
+
+## Errors (observation for the model)
+
+`errors` = `[{field, reason, allowed, suggest}]`: validator reasons (`unknown_category`, `unknown_key`, `bad_op`, `bad_type`, `unknown_value`) + `unknown_tool`, `bad_json`, `bad_arg`. `suggest` = up to 3 closest allowed items (rapidfuzz, contract `taxonomy`), `[]` if none.
+
+## Success check (S1)
+
+- `get_all_filters` = `taxonomy.json` categories; every count = DB count; price range = DB min/max.
+- Every op incl. `price` bounds and multi-value `$in`: `count` and `ids` equal an independent CSV oracle on the real data.
+- Each status reachable; `get_options` counts = oracle; `ids` order as above; ids ⊂ DB; same call twice → identical JSON; generated schemas valid and accept/reject the right args.
+
+## Open points
+
+- S2 (plan 2026-10-10): thresholds in `config/agent.yaml`; inject category filter schemas by code (model need not call `filters_by_category`); `limit` maximum in tool schemas may equal `max_ids`; category reset = re-classify on 0 filters / new query (no catalog `new_search` tool in MVP); agent-level `finish` is not an executor tool. S5: name/token search, tags, compound filters, compatibility.

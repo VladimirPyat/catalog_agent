@@ -14,8 +14,10 @@ from typing import Any
 import yaml
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Engine
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session
 
+from db.orm import Product
 from db.session import make_engine
 from dev.catalog_build.importer import run_import
 
@@ -111,3 +113,23 @@ def oracle(slug: str, predicate: Callable[[dict[str, Any]], bool]) -> set[str]:
         if predicate(values):
             result.add(row["source_id"])
     return result
+
+
+def oracle_values(slug: str) -> list[dict[str, Any]]:
+    """Строки CSV в терминах фильтров: ключи атрибутов + `price` (float), `availability`, `source_id`."""
+    cols = attribute_columns(slug)
+    out: list[dict[str, Any]] = []
+    for row in csv_rows(slug):
+        values = {a["key"]: (oracle_value(a["type"], row[c]) if row[c] != "" else None) for a, c in cols}
+        values.update(price=float(row["price"]), availability=row["availability"], source_id=row["source_id"])
+        out.append(values)
+    return out
+
+
+def db_ids(engine: Engine) -> dict[str, int]:
+    """`source_id` → `products.id` одним SELECT (не через тестируемый код)."""
+    with Session(engine) as s:
+        rows = s.execute(select(Product.id, Product.source_id)).all()
+    mapping = {source_id: pid for pid, source_id in rows}
+    assert len(mapping) == len(rows), "source_id is not unique across categories"
+    return mapping

@@ -11,9 +11,11 @@ from pathlib import Path
 import pytest
 from catalog_testlib import imported_engine
 from sqlalchemy import Engine
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
+from catalog.filters import refresh_filters
 from catalog.taxonomy import Taxonomy, load_taxonomy
+from catalog.tools import ToolContext
 from dev.catalog_build.taxonomy_build import build_taxonomy, write_taxonomy
 
 
@@ -42,3 +44,10 @@ def tax_dir(engine: Engine, tmp_path_factory: pytest.TempPathFactory) -> Path:
 @pytest.fixture(scope="session")
 def tax(tax_dir: Path) -> Taxonomy:
     return load_taxonomy(tax_dir / "taxonomy.json")
+
+
+@pytest.fixture(scope="session")
+def ctx(engine: Engine) -> ToolContext:
+    """Контекст инструментов S1: фабрика сессий + таксономия из `refresh_filters`."""
+    with Session(engine) as s:
+        return ToolContext(sessionmaker(engine), refresh_filters(s))

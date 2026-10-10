@@ -1,9 +1,13 @@
 # Contract: taxonomy
 
-Status: APPROVED (user ✅ 2026-10-08, Q17–Q18) — built in S0-B.
+Status: STABLE (built S0-B, extended and tested S1 — `TEST_PASS` 2026-10-09). S2 may add value synonyms; S5 tags.
 Changelog:
 - Architect v3 draft.
 - S0 pass 5 (2026-10-08): JSON shape, hash, validator input/output, reachability definition. Value synonyms, important/refiner roles, thresholds and relax order are deferred to S1/S2 (added as optional fields then, no breaking change).
+- S1 pass 1 (2026-10-08, proposal — pending user ✅, stage_1.md Q1): additive — per category `price_range` and `search` {max_ok, refiners, relax_order}; validator error item gets `suggest`. See § S1 additions.
+- S1 pass 2 (2026-10-09, proposal — pending ✅): user workflow — `search` block dropped; `price` becomes a pseudo-attribute in every category; `ops` per attribute; taxonomy built by runtime `get_all_filters`. Replaces pass 1 additions.
+- S1 pass 3 (2026-10-09): user ✅ Q1 — S1 additions approved (recomputed at app start / after import); built in S1 Phase B.
+- STABLE (2026-10-09): S1 additions implemented (`src/catalog/filters.py`, validator `ops` / price / `suggest`) and tested (FLT-1…4, TAX-1…7, VAL-*, VS-1…4; S1 `TEST_PASS`). Validator also returns `bad_type` for non-finite or overflowing numbers on any `num` filter.
 
 - Purpose: the only view of the catalog the LLM gets, and the rulebook the validator applies to tool-call filters.
 - Producer: `python -m dev.catalog_build taxonomy` (S0-B) from the DB (`is_deleted = false` only) + `config/categories/<slug>.yaml`. Consumers: `src/catalog/taxonomy.py` (loader + validator), agent prompt (S2), eval (S4).
@@ -66,6 +70,16 @@ Rules:
   - value of wrong type (text for `num`, list for `$eq`, scalar for `$in`) → `reason: bad_type`.
 - Pure function: no DB access, no exceptions for bad input (errors are data for the model).
 
+## S1 additions (STABLE 2026-10-09)
+
+- Single source: runtime `get_all_filters(session)` (`src/catalog/filters.py`, contract `tools_api`) computes the `categories` array from the DB; `dev.catalog_build taxonomy` writes `taxonomy.json` = that output + header (snapshot for prompt, hash, eval). Build logic moves from `dev/catalog_build/taxonomy_build.py` into the runtime function; output stays byte-identical except the additions below.
+- Price filter: each category's `attributes` ends with a pseudo-attribute built from `products.price`: `{"key": "price", "label": "Цена", "key_alt": ["цена", "стоимость", "бюджет"], "type": "num", "unit": "RUB", "applies_when": null, "ops": ["$gte", "$lte"], "range": {"min": 2990, "max": 884799}, "values": []}`. For the tools it is a normal filter; the executor maps it to the product column.
+- Every attribute gets `ops` (allowed operators): `num` → `["$eq", "$in", "$gte", "$lte"]`, others → `["$eq", "$in"]`, price → `["$gte", "$lte"]`.
+- Validator: `price` accepts `$gte` / `$lte` with any number ≥ 0; `$eq` / `$in` → `bad_op`. Error item gets `suggest` = up to 3 closest items of `allowed` (`rapidfuzz` `WRatio` ≥ 60; for `unknown_key` matched against `key` + `key_alt`; ties → higher count, then value), `[]` when none. Still pure, never raises.
+- Runtime order without config: categories by slug; attributes by `attributes.id` (= config order of the first import; an attribute added later goes last); the dev wrapper still checks DB attributes = config keys.
+- Refresh entry point: `refresh_filters(session) -> Taxonomy` (validated model of `get_all_filters`) — called at app start and after a catalog import; no runtime file read needed (`load_taxonomy` stays for the snapshot).
+- Success-check exceptions: `price` has no `values`, so the count and reachability checks skip it (range = DB min/max instead).
+
 ## Success check
 
 - Every `values[].count` equals a DB count for `category + {key: {$eq: value}}`.
@@ -74,4 +88,4 @@ Rules:
 
 ## Open points
 
-- S1: query tools and statuses (`tools_api`). S2: how much of the file goes into the prompt; value synonyms (`нвидиа` → `NVIDIA`). S5: tags.
+- S2 (2026-10-10): prompt gets `category_list` (slug, label, slug_alt, product_count) and per-category filter attrs for the locked slug; enriching empty `slug_alt` / value synonyms optional. S5: tags.

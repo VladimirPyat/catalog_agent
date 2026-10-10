@@ -47,7 +47,7 @@ Every stage ends with automated tests that prove its module works on real data, 
 | Id | Goal | Modules | Exit criterion | How we verify |
 |---|---|---|---|---|
 | S0 | Catalog data: price list → CSV → attributes → DB → taxonomy | catalog_prep, extract, db, taxonomy | 5 categories in DB with attributes; taxonomy built; filters reach every product | pytest: row counts CSV = price-list sections = DB; golden rows per category; "every product is reachable by ≥ 1 filter value"; coverage report |
-| S1 | Query tools without LLM | executor | tools return correct counts, products, options, statuses on the S0 DB | pytest on the real DB: each operator, each status, nearest-match relaxation |
+| S1 | Query tools without LLM | executor | tools return correct counts, products, options, statuses on the S0 DB | pytest on the real DB: each operator, each status|
 | S2 | Agent on simple exact/incomplete requests | llm, agent | agent picks category + filters for simple requests, asks when underspecified, never invents products | live pytest on 15–20 simple queries; trace review; product ids ⊂ DB |
 | S3 | Web chat for people | api, web | chat with clarify buttons, product cards, compromise block, trace panel | TestClient tests + manual check of the S2 queries in the browser |
 | S4 | Eval on real queries | eval | frozen dataset v1, runner, baseline report | mutation check: randomly altered gold labels/predictions make the scorer fail; baseline pass rate recorded |
@@ -61,7 +61,7 @@ Every stage ends with automated tests that prove its module works on real data, 
 | extract | parse attributes from product names (config rules per category; LLM-assisted fill for rare gaps) | CSV rows + category config | attribute values with origin; unparsed report | golden rows match; coverage per attribute reported |
 | db | ORM, migrations, import (EAV) | CSV + attributes | SQLite DB (`data/db/catalog.db`) | `alembic upgrade head`; DB counts = CSV; idempotent re-import |
 | taxonomy | category graph for the LLM + validator | DB + category config | `taxonomy.json` + hash; validation errors with allowed values | every value finds ≥ 1 product; unknown name/value rejected |
-| executor | validated filters → ORM query, counts, options, status, nearest match | category + filters | `{count, status, options, products}` | unit tests per operator/status on the real DB |
+| executor | validated filters → ORM query, counts, options, status| category + filters | `{count, status, options, products}` | unit tests per operator/status on the real DB |
 | llm | provider client behind one interface, configured by YAML | messages + tool schemas | model reply / tool calls | live smoke call per configured provider |
 | agent | tool loop, dialog state in code, final reply | user text + session state | reply `{status, message, options, products}` + JSONL trace | live tests on simple queries; product ids ⊂ DB |
 | api + web | HTTP chat endpoint and Jinja2 page | browser requests | rendered chat, buttons, cards | TestClient tests; manual flow check |

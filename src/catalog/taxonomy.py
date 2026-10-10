@@ -6,19 +6,23 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
+from rapidfuzz import fuzz, process, utils
 
 AttrType = Literal["enum", "num", "str", "bool"]
+OpName = Literal["$eq", "$in", "$gte", "$lte"]
 ErrorReason = Literal["unknown_category", "unknown_key", "bad_op", "bad_type", "unknown_value"]
 Scalar = bool | int | float | str
 
-NUM_OPS = ("$eq", "$in", "$gte", "$lte")
-SCALAR_OPS = ("$eq", "$in")
+SUGGEST_LIMIT = 3
+SUGGEST_SCORE_CUTOFF = 60
+NON_NEGATIVE = "number >= 0"
 
 
 class _Model(BaseModel):
@@ -48,6 +52,7 @@ class TaxAttribute(_Model):
     type: AttrType
     unit: str | None
     applies_when: dict[str, list[str]] | None
+    ops: list[OpName]
     range: NumRange | None = None
     values: list[ValueCount]
 
@@ -92,6 +97,7 @@ class FilterError(_Model):
     field: str
     reason: ErrorReason
     allowed: list[Any]
+    suggest: list[Any] = []
 
 
 class FilterValidation(_Model):
@@ -122,7 +128,13 @@ def _normalize_scalar(attr: TaxAttribute, value: Any) -> Scalar:
     if attr.type == "num":
         if isinstance(value, bool) or not isinstance(value, int | float):
             raise _BadValue("bad_type")
-        return float(value)
+        try:
+            number = float(value)
+        except OverflowError:
+            raise _BadValue("bad_type") from None
+        if not math.isfinite(number):
+            raise _BadValue("bad_type")
+        return number
     if attr.type == "bool":
         if isinstance(value, bool):
             flag = value
@@ -152,14 +164,61 @@ def _num_in_values(attr: TaxAttribute, number: float) -> bool:
     )
 
 
+def _value_order(value: Scalar) -> tuple[int, float, str]:
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        return 0, float(value), ""
+    return 1, 0.0, str(value)
+
+
+def _extract(query: Any, choices: list[str]) -> list[tuple[str, float, int]]:
+    """Все варианты с `WRatio` ≥ порога: (вариант, оценка, индекс)."""
+    return process.extract(
+        str(query),
+        choices,
+        scorer=fuzz.WRatio,
+        processor=utils.default_process,
+        score_cutoff=SUGGEST_SCORE_CUTOFF,
+        limit=None,
+    )
+
+
+def suggest_values(attr: TaxAttribute, query: Any) -> list[Scalar]:
+    """До трёх значений атрибута, похожих на `query`; при равной оценке — больше товаров, затем значение."""
+    matches = _extract(query, [str(v.value) for v in attr.values])
+    ranked = sorted(
+        matches,
+        key=lambda m: (-m[1], -attr.values[m[2]].count, _value_order(attr.values[m[2]].value)),
+    )
+    return [attr.values[idx].value for _, _, idx in ranked[:SUGGEST_LIMIT]]
+
+
+def suggest_keys(cat: TaxCategory, query: Any) -> list[str]:
+    """До трёх ключей категории, чьё имя или `key_alt` похожи на `query`."""
+    choices: list[str] = []
+    owners: list[int] = []
+    for pos, attr in enumerate(cat.attributes):
+        for name in (attr.key, *attr.key_alt):
+            choices.append(name)
+            owners.append(pos)
+    keys: list[str] = []
+    for _, _, idx in sorted(_extract(query, choices), key=lambda m: (-m[1], owners[m[2]])):
+        key = cat.attributes[owners[idx]].key
+        if key not in keys:
+            keys.append(key)
+        if len(keys) == SUGGEST_LIMIT:
+            break
+    return keys
+
+
 def _check_key(attr: TaxAttribute, ops: Any) -> tuple[dict[str, Any], list[FilterError]]:
-    valid_ops = list(NUM_OPS if attr.type == "num" else SCALAR_OPS)
+    valid_ops: list[str] = list(attr.ops)
     allowed_values = [v.value for v in attr.values]
+    open_range = attr.type == "num" and not attr.values
     errors: list[FilterError] = []
     out: dict[str, Any] = {}
 
-    def fail(reason: ErrorReason, allowed: list[Any]) -> None:
-        errors.append(FilterError(field=attr.key, reason=reason, allowed=allowed))
+    def fail(reason: ErrorReason, allowed: list[Any], suggest: list[Any] | None = None) -> None:
+        errors.append(FilterError(field=attr.key, reason=reason, allowed=allowed, suggest=suggest or []))
 
     if not isinstance(ops, Mapping):
         fail("bad_type", valid_ops)
@@ -188,10 +247,15 @@ def _check_key(attr: TaxAttribute, ops: Any) -> tuple[dict[str, Any], list[Filte
             try:
                 canon = _normalize_scalar(attr, item)
             except _BadValue as exc:
-                fail(exc.reason, allowed_values)
+                suggest = suggest_values(attr, item) if exc.reason == "unknown_value" else None
+                bad_allowed = [NON_NEGATIVE] if open_range and exc.reason == "bad_type" else allowed_values
+                fail(exc.reason, bad_allowed, suggest)
                 continue
             if attr.type == "num" and op in ("$eq", "$in") and not _num_in_values(attr, float(canon)):
-                fail("unknown_value", allowed_values)
+                fail("unknown_value", allowed_values, suggest_values(attr, item))
+                continue
+            if open_range and op in ("$gte", "$lte") and float(canon) < 0:
+                fail("bad_type", [NON_NEGATIVE])
                 continue
             normalized.append(canon)
         if len(normalized) == len(items):
@@ -222,7 +286,11 @@ def validate_filters(tax: Taxonomy, category: Any, filters: Any) -> FilterValida
     for key, ops in filters.items():
         attr = cat.attribute(key) if isinstance(key, str) else None
         if attr is None:
-            errors.append(FilterError(field=str(key), reason="unknown_key", allowed=agent_keys))
+            errors.append(
+                FilterError(
+                    field=str(key), reason="unknown_key", allowed=agent_keys, suggest=suggest_keys(cat, key)
+                )
+            )
             continue
         out, key_errors = _check_key(attr, ops)
         errors.extend(key_errors)
