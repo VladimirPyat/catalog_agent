@@ -1,0 +1,4 @@
+provider: qwen
+temperature: 0.0
+retries: 3
+prompt: src/llm/prompts/search_v1.md

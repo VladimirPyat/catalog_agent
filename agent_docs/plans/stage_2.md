@@ -1,8 +1,10 @@
 # Stage 2 — Agent on simple requests (LLM + tool loop)
 
-Status: PHASE_A (2026-10-10) — awaiting user ✅ before Phase B instructions are marked ready. Masterplan v3.2 row S2. Depends on S1 DONE (`tools_api` + `taxonomy` STABLE).
+Status: INSTRUCTIONS_READY (2026-10-10, Phase A ✅). Masterplan v3.2 row S2. Depends on S1 DONE (`tools_api` + `taxonomy` STABLE). Instructions → `coder_2.md`, `tester_2.md`. Live query pack → `agent_docs/drafts/stage_2_live_queries.md`.
 Changelog:
 - pass 1 (2026-10-10): frozen dialog decisions — dual-call agent (B) with A↔B config switch; pre-agent input gates; classifier + search finish protocol; template user messages; no pydantic-ai; scenarios in `manuals/agent_scenarios.md`.
+- Phase B (2026-10-10): user ✅; instructions READY; S2 test scope = control-flow (not deep catalog); query pack drafted.
+- Pack rev 3 (2026-10-10): primary tests = real LLM + stubbed catalog counts; FakeLLM offline-only.
 
 ## 0. Scope
 
@@ -163,11 +165,9 @@ No new top-level folders. No new Python dependencies (no pydantic-ai).
 
 ## 4. Tests (intent)
 
-**Offline:** gate rules; template selection; finish → status mapping; dual orchestrator with fake LLM; config load; never invent product ids.
+**Primary (live):** real LLM for classify + search tool-calling + stubbed catalog/`run_tool` with **hardcoded counts** per row in `agent_docs/drafts/stage_2_live_queries.md`. One expected status and one tool/`finish` sequence per case — **no forks**. S1 owns catalog depth; FakeLLM only for thin offline units (gate/templates/policy).
 
-**Live (`tests/live/`, `@pytest.mark.live`):** smoke per configured provider; 15–20+ scenario queries covering manuals table (gibberish=1, filter variants 2–3 each as needed). Pass rule: expected status family + category when applicable; ids ⊂ DB; no hang; no code/joke replies on catalog queries.
-
-Pytest live is enough for S2 human verification; browser HITL → S3.
+Pytest live is the main S2 signal; browser HITL → S3.
 
 ## 5. Done when
 
@@ -201,6 +201,6 @@ Pytest live is enough for S2 human verification; browser HITL → S3.
 - Optional: enrich empty `slug_alt` in category YAML for better classification.
 - Live query list: agree in parallel with implementation (see progress / chat).
 
-## 8. Phase A open questions for user ✅
+## 8. Phase A / B
 
-None blocking design. Confirm Phase A package to unlock Phase B (`coder_2.md` / `tester_2.md` marked ready). Tiny leftovers: exact Russian template wording polish; exact live query list (parallel).
+Phase A ✅ 2026-10-10. Phase B instructions READY. Testing scope: agent disposition/status/tool-sequence (S1 owns catalog depth; S3 UI integration; S4 dataset). Live cases → `agent_docs/drafts/stage_2_live_queries.md`.

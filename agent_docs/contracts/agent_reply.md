@@ -4,6 +4,7 @@ Status: REFINED in stage S2 (2026-10-10). Awaiting implementation + TEST_PASS �
 Changelog:
 - Architect v3 draft: results | clarify | compromise | out_of_scope.
 - S2 (2026-10-10): frozen dialog — statuses for gates + classifier + search; template messages; no compromise; finish protocol; state in code; error public after retries.
+- S2 BUG-001 (2026-10-10): agent-layer search observation flags `too_many` / `within_limit` (code-owned from `max_results`); `get_products_forbidden` guard; re-classify when a refine turn has `applied == {}` or no search. See § Search observation (agent layer).
 
 - Purpose: the single shape the agent returns to the UI (S3), live tests, and later eval (S4).
 - Producer: `src/agent/` orchestrator. Consumers: api/web (S3), `tests/live/`, eval runner (S4).
@@ -73,6 +74,20 @@ Agent-level structured tool or final parsed object (not a catalog executor tool)
 
 Code maps finish + session memory → public `status` / `reason` / templates. On invalid JSON: up to `json_retries` then `error`.
 
+## Search observation (agent layer)
+
+The orchestrator post-processes the `search_with_filters` result before the LLM sees it (`src/agent/orchestrator.py` `annotate_search_thresholds`). The catalog executor / `run_tool` output is unchanged (contract `tools_api`); these keys exist only in the agent's tool observation and trace.
+
+| Key | Value |
+|---|---|
+| `too_many` | `true` when `count > max_results` (`config/agent.yaml`), else `false` |
+| `within_limit` | `true` when `0 < count <= max_results`, else `false` |
+
+- Added only for `status` `found` / `empty`; if `count` is not an integer both are `null`; `invalid` results are passed through without them.
+- The LLM never compares `count` with the threshold itself; the search prompt tells it to react to the flags (`too_many` → `finish(clarify, too_many)`, `count = 0` → `finish(clarify, empty)`, `within_limit` → `get_products` → `finish(results)`).
+
+`get_products` guard (code): the orchestrator rejects the call, without running the tool, when session memory has `count` null / 0, or `count > max_results` and `clarify_used` is false (first too_many). The model gets `{"status": "invalid", "error": "get_products_forbidden", "detail": …}` as the observation. After one too_many clarify (`clarify_used = true`) `get_products` is allowed even if `count > max_results` (forced deliver, S5).
+
 ## State (code-owned, D-009)
 
 Session fields (minimum):
@@ -88,7 +103,7 @@ Session fields (minimum):
 | `mode` | `dual` \| `single` from config |
 | `history` | compact turn refs (optional for S2) |
 
-Refine: stay in search if the model extracts ≥1 filter for current category; **zero** filters → re-run classifier on the same user text. No separate reset button. New query after delivered results → classify again.
+Refine: stay in search if the model extracts ≥1 filter for current category; **zero** filters → re-run classifier on the same user text. "Zero filters" is detected by code: the refine turn produced `applied == {}` or did not call `search_with_filters` at all. No separate reset button. New query after delivered results → classify again.
 
 ## Errors
 

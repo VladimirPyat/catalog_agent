@@ -100,4 +100,4 @@ On `status: invalid` no query runs, and the result keeps every key of the tool's
 
 ## Open points
 
-- S2 (plan 2026-10-10): thresholds in `config/agent.yaml`; inject category filter schemas by code (model need not call `filters_by_category`); `limit` maximum in tool schemas may equal `max_ids`; category reset = re-classify on 0 filters / new query (no catalog `new_search` tool in MVP); agent-level `finish` is not an executor tool. S5: name/token search, tags, compound filters, compatibility.
+- S2 (plan 2026-10-10): thresholds in `config/agent.yaml`; inject category filter schemas by code (model need not call `filters_by_category`); `limit` maximum in tool schemas may equal `max_ids`; category reset = re-classify on 0 filters / new query (no catalog `new_search` tool in MVP); agent-level `finish` is not an executor tool. S2 BUG-001 (2026-10-10): `too_many` / `within_limit` and `get_products_forbidden` seen by the LLM are **agent-layer annotations** (`src/agent/orchestrator.py`, contract `agent_reply` § Search observation), not executor fields — `run_tool` results keep the shapes above. S5: name/token search, tags, compound filters, compatibility.

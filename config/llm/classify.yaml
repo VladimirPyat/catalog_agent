@@ -1,0 +1,5 @@
+provider: qwen
+# model: omit → provider default_model
+temperature: 0.0
+retries: 3
+prompt: src/llm/prompts/classify_v1.md

@@ -1,7 +1,6 @@
 # Coder instructions — Stage 2 (LLM + agent)
 
-Status: **DRAFT — WAITING user ✅ on Phase A** (`agent_docs/plans/stage_2.md`). Do not treat as INSTRUCTIONS_READY until progress says so.
-Plan → `stage_2.md`. Contracts → `agent_reply`, `llm_engine` (REFINED in S2). Human scenarios → `manuals/agent_scenarios.md`.
+Status: **INSTRUCTIONS_READY** (2026-10-10, Phase A ✅). Plan → `agent_docs/plans/stage_2.md`. Contracts → `agent_reply`, `llm_engine` (REFINED in S2). Human scenarios → `manuals/agent_scenarios.md`. Live query pack → `agent_docs/drafts/stage_2_live_queries.md`.
 Run mode: offline work in sandbox; **live LLM calls need network escalation** (`full_network` first, then `all` per `tooling.mdc`). Prefer batching live smoke. Consider Cursor Run Mode **Auto-review** for the live portion of the stage, then switch back after TEST_PASS.
 
 ## Context

@@ -1,41 +1,57 @@
 # Tester instructions — Stage 2 (LLM + agent)
 
-Status: **DRAFT — WAITING user ✅ on Phase A**. Not INSTRUCTIONS_READY until Phase B is approved.
-Plan → `agent_docs/plans/stage_2.md`. Contracts → `agent_reply`, `llm_engine`. Scenarios → `manuals/agent_scenarios.md`.
-Run mode: offline tests in sandbox; **live tests need network** (`scripts/dev/test_live.sh` / `pytest -m live`). Prefer Auto-review Run Mode while iterating live, then revert.
+Status: **INSTRUCTIONS_READY** (2026-10-10; pack **rev 3**). Plan → `agent_docs/plans/stage_2.md`. Contracts → `agent_reply`, `llm_engine`. Scenarios → `manuals/agent_scenarios.md`. Query pack → `agent_docs/drafts/stage_2_live_queries.md`.
+Run mode: **primary suite = live real LLM** + stubbed catalog (`scripts/dev/test_live.sh` / `pytest -m live`, network escalation). Prefer Cursor Run Mode **Auto-review** for the live pack, then switch back. Thin offline units stay in sandbox.
 
-## Context
+## Testing scope (frozen)
 
-@Coder delivers `src/llm/`, `src/agent/`, configs, prompts, template replies, traces. Catalog tools are S1 STABLE — reuse integration fixtures / real DB as appropriate. Do not implement product code; only tests + `agent_docs/reports/test_2.md`.
+S1 already proved catalog tools. **S2 does not re-prove deep catalog correctness.**
 
-## Offline (`tests/unit/`, parts of `tests/integration/`)
+S2 verifies that the **real LLM** chooses the right classify disposition / tools / `finish`, while **catalog counts are stubbed** so policy outcomes are known in advance:
 
-Cover without network:
+| Layer | Assert |
+|---|---|
+| Pre-gate | `bad_input` / `abuse_suspect` without LLM (offline OK) |
+| Classifier | **Real** LLM → expected `disposition` + `category` from the pack |
+| Search tools | **Real** LLM → expected tool sequence / `finish` from the pack |
+| Catalog | Stubbed `run_tool`: exact **`count`** (and ids if GP=yes) from the pack — not live DB oracle |
+| Public reply | Exact `status` (+ `reason`); template `message`; products only from stub GP |
+| Trace | one JSONL line / `trace_id` per user turn |
 
-- Pre-gate: empty → `bad_input`; JSON object / base64-like → `abuse_suspect`.
-- Template selection for each public status/reason.
-- finish + memory → `results` / `clarify` / max_attempts synthesis (fake LLM / stub client).
-- Policy: max_results=10, one too_many clarify then deliver; empty stays in category; zero filters → classify again.
-- Config load for `config/agent.yaml` and llm task wiring (keys may be dummy if client not called).
-- Product ids in replies only from stubbed executor / real executor with fixed filters — never from model text.
-- Dual vs single mode switch does not crash (single may be thin smoke).
+**Hard rules:**
 
-## Live (`tests/live/`, `@pytest.mark.live`)
+1. Primary pack = **live LLM + stubbed counts**. No “or” / forked expectations.
+2. Every search-related row hardcodes `count`. Policy (too_many / empty / results) is fully determined by that stub + session flags.
+3. **FakeLLM** only for thin offline units (gate, templates, step_cap, transport error) — not a substitute for the pack.
 
-- Provider smoke: default openai (or configured) returns structured classify or a tool call.
-- Scenario pack **15–20+** queries aligned with `manuals/agent_scenarios.md`: at least one gibberish/off-topic; category_unsupported; multiclass stub; too_many; empty; happy path results; refine same category; category switch via 0-filters; abuse-like JSON. Filter variants 2–3 where useful. >20 OK.
-- Assert: status family; category slug when expected; ids ⊂ DB; no hang; catalog queries do not return code/jokes as success.
-- Trace file/line exists per turn (`trace_id`).
-- Timeouts via pytest-timeout as already configured.
+**Out of S2 testing:** CSV oracle; UI (S3); labeled dataset (S4). Full chat integration → Stage 3.
 
-Pass rule (S2): suite green; critical scenarios (S1,S2,S3,S4,S6,S7,S15) stable across a single live run; flaky provider → note in report, do not silently skip.
+Future rename of `multiclass_unsupported` → `agent_docs/drafts/tickets/rename_multiclass_unsupported.md` (not a blocker).
+
+## Primary suite (live)
+
+Implement **`agent_docs/drafts/stage_2_live_queries.md`** as parametrized `@pytest.mark.live` tests:
+
+- Real provider for classify + search.
+- Intercept / stub catalog: `search_with_filters` → `{count: <pack>, …}`; `get_products` only when pack says GP=yes.
+- Assert exact public status and expected tool/`finish` pattern from the row.
+- Multi-turn: M1–M3 / seeded session as specified.
+- Critical ids: see pack § Critical.
+
+Config under test: `max_results=10`, `max_ids=20`, `step_cap=6`.
+
+## Offline units (FakeLLM / mocks)
+
+- Pre-gate Q15*; template map; config load; Q13 step_cap fuse; Q14 provider error.
+- Dual/single smoke with FakeLLM optional and **non-blocking** vs live pack.
 
 ## Report
 
-Write `agent_docs/reports/test_2.md` (pass/fail, commands, counts). Append progress via parent habit if required.
+Write `agent_docs/reports/test_2.md` (live pack pass/fail by id; offline units separate).
 
 ## Out of scope
 
 - Browser / TestClient UI (S3).
 - Full eval dataset (S4).
-- Changing prompts for product “quality” beyond failing assertions — file bugs for @BugFixer / prompt tweak via @Coder.
+- Renaming `multiclass_unsupported` in this stage.
+- Using live DB counts as the oracle for thresholds.

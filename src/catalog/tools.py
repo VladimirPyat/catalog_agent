@@ -53,7 +53,7 @@ _TOOLS: dict[str, _Tool] = {
         SearchArgs,
         executor.search_with_filters,
         executor.invalid_search,
-        "Count products of the category that match the filters.",
+        "Match filters and return applied filters plus count; the agent runtime adds too_many/within_limit booleans.",
     ),
     GET_OPTIONS: _Tool(
         OptionsArgs,
@@ -178,7 +178,11 @@ def _category_tools(cat: TaxCategory) -> list[dict[str, Any]]:
         "description": "Filter keys to show values for; default: keys not filtered yet, except price.",
         "items": {"type": "string", "enum": keys},
     }
-    limit_schema = {"type": "integer", "minimum": 1, "description": "Maximum number of ids; omit for all."}
+    limit_schema: dict[str, Any] = {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Maximum number of ids; omit for all.",
+    }
     return [
         _function(SEARCH_WITH_FILTERS, dict(base)),
         _function(GET_OPTIONS, {**base, "keys": keys_schema}),
@@ -186,9 +190,16 @@ def _category_tools(cat: TaxCategory) -> list[dict[str, Any]]:
     ]
 
 
-def tool_schemas(tax: Taxonomy, category: str | None = None) -> list[dict[str, Any]]:
+def tool_schemas(
+    tax: Taxonomy,
+    category: str | None = None,
+    *,
+    max_ids: int | None = None,
+) -> list[dict[str, Any]]:
     """Схемы инструментов в формате OpenAI: без категории — `filters_by_category`, с категорией — три
     инструмента поиска с фильтрами этой категории. Неизвестная категория — `ValueError`.
+
+    `max_ids` — верхняя граница `limit` в схеме `get_products` (порог агента из `config/agent.yaml`).
     """
     if category is None:
         slugs = [c.slug for c in tax.categories]
@@ -196,4 +207,14 @@ def tool_schemas(tax: Taxonomy, category: str | None = None) -> list[dict[str, A
     cat = tax.category(category)
     if cat is None:
         raise ValueError(f"unknown category {category!r}")
-    return _category_tools(cat)
+    schemas = _category_tools(cat)
+    if max_ids is not None:
+        for item in schemas:
+            fn = item.get("function") or {}
+            if fn.get("name") != GET_PRODUCTS:
+                continue
+            props = (fn.get("parameters") or {}).get("properties") or {}
+            limit_schema = props.get("limit")
+            if isinstance(limit_schema, dict):
+                limit_schema["maximum"] = max_ids
+    return schemas

@@ -1,0 +1,11 @@
+# Agent thresholds and mode (no secrets). See manuals/configuration_guide.md.
+mode: dual                    # dual | single
+max_results: 10
+max_ids: 20
+step_cap: 6
+json_retries: 2
+# availability_order for get_products — default in_stock, on_order, out_of_stock (S1)
+availability_order:
+  - in_stock
+  - on_order
+  - out_of_stock

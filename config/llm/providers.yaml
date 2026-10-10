@@ -1,0 +1,18 @@
+# Provider registry. API keys live in env only (see .env.example).
+providers:
+  openai:
+    base_url: https://api.openai.com/v1
+    default_model: gpt-4o-mini
+    api_key_env: OPENAI_API_KEY
+  nvidia:
+    base_url: https://integrate.api.nvidia.com/v1
+    default_model: meta/llama-3.1-70b-instruct
+    api_key_env: NVIDIA_API_KEY
+  gemini:
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+    default_model: gemini-2.0-flash
+    api_key_env: GEMINI_API_KEY
+  qwen:
+    base_url: https://dashscope-intl.aliyuncs.com/compatible-mode/v1
+    default_model: qwen-plus
+    api_key_env: QWEN_API_KEY

@@ -1,0 +1,5 @@
+# Merged classify+search prompt for mode=single (A/B experiment).
+provider: qwen
+temperature: 0.0
+retries: 3
+prompt: src/llm/prompts/single_v1.md
