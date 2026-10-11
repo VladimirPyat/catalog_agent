@@ -23,6 +23,7 @@ ClassifierDisposition = Literal[
     "out_of_scope",
     "category_unsupported",
     "multiclass_unsupported",
+    "abuse_suspect",
 ]
 Phase = Literal["classify", "search"]
 FinishReason = Literal["goal_reached", "max_attempts"]

@@ -51,8 +51,8 @@ S3 UI maps each `values[]` entry to a form submit whose `text` is plain Russian,
 | status | reason (optional) | When |
 |---|---|---|
 | `bad_input` | — | Pre-gate: empty / no usable text |
-| `abuse_suspect` | — | Pre-gate: JSON object or base64-like; or clear hack attempt |
-| `out_of_scope` | — | Classifier: not PC-component selection |
+| `abuse_suspect` | — | Pre-gate: JSON object or base64-like; **or** classifier: prompt-injection / jailbreak / role hijack |
+| `out_of_scope` | — | Classifier: not PC-component selection (normal off-topic, not an attack) |
 | `category_unsupported` | — | In-domain but slug not in MVP taxonomy; message lists available categories |
 | `multiclass_unsupported` | — | Multi-category / full PC build stub; next turn → phase 1 |
 | `clarify` | `too_many` | count > max_results and first clarify |
@@ -66,10 +66,11 @@ Human-readable scenario copy → `manuals/agent_scenarios.md`.
 ## Classifier structured output (not the public reply)
 
 ```json
-{"disposition": "ok | out_of_scope | category_unsupported | multiclass_unsupported", "category": "<slug>|null"}
+{"disposition": "ok | out_of_scope | category_unsupported | multiclass_unsupported | abuse_suspect", "category": "<slug>|null"}
 ```
 
 - `category` must be a taxonomy/DB **slug** when `disposition=ok`.
+- `abuse_suspect` (classifier): injection / role override — distinct from structural pre-gate JSON/base64.
 - No user `message` field.
 
 ## Search termination (`finish`)

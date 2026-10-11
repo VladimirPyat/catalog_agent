@@ -18,5 +18,8 @@ data/eval/raw/
 data/eval/work/
 data/eval/results/
 
+# Colab bundle (generated copy of runtime + catalog)
+dev/colab_eval/catalog_agent/
+
 # Local model weights
 models/

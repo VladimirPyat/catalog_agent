@@ -29,6 +29,7 @@ addopts = "-m 'not live'"
 cache-dir = ".cache/ruff"
 src = ["src", "dev", "tests"]
 line-length = 120
+extend-exclude = ["dev/colab_eval/catalog_agent"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
@@ -40,10 +41,14 @@ known-first-party = ["dev", "conftest"]
 cache_dir = ".cache/mypy"
 python_version = "3.12"
 warn_unused_ignores = true
+exclude = ["(?x)(^|/)dev/colab_eval/catalog_agent/"]
 
 [[tool.mypy.overrides]]
 module = ["openpyxl", "openpyxl.*"]
 ignore_missing_imports = true
+
+[tool.bandit]
+exclude_dirs = ["dev/colab_eval/catalog_agent"]
 
 [dependency-groups]
 dev = [

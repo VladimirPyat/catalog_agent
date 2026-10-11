@@ -5,9 +5,12 @@ Consumer: agent search loop / session policy. **D-028:** edits under `src/agent/
 
 ### Eval impact (checked 2026-10-11)
 
-Current S4 draft has **category switch** cases `e043` / `e044` (group `switch`), but they switch after **`clarify/empty`**, not after **`too_many` + `clarify_used`**. Refine cases `e040`–`e042` stay in the **same** category after too_many. So **no gold row today encodes the buggy force-deliver path**; nothing to rewrite before the fix.
+Current S4 draft has **category switch** cases `e043` / `e044` (group `switch`) after **`clarify/empty`**. Refine cases `e040`–`e042` stay in the **same** category after too_many. The HITL bug was too_many→switch→force-deliver; empty→switch *should* also clear `clarify_used` (same reset on category change) — verify both in unit tests.
 
-**After the agent fix:** add one multi-turn case, e.g. cpu too_many → user asks for motherboard (broad) → expect **fresh** `clarify/too_many` (not `results` with max_ids dump). Update draft + work CSV + re-validate before freeze/re-baseline.
+**TODO before freeze / after agent fix — add eval case:**
+1. **Switch after too_many:** e.g. cpu → `clarify/too_many` → user asks for motherboard (broad) → expect **fresh** `clarify/too_many` (not `results` with max_ids dump). Gold must assume reset of `clarify_used` on category change.
+
+Keep `e043`/`e044` as empty→switch coverage; confirm they still pass after the fix (counter reset on reclassify).
 
 Run mode: sandbox offline unit tests + optional live smoke; no new deps.
 
@@ -35,3 +38,5 @@ Root cause (likely): refining search path keeps non-empty `applied` / does not r
 - Offline test proves category switch clears `clarify_used`.
 - `scripts/dev/check.sh` green.
 - Progress note under `stage_2` or `stage_3` + short report; S4 baseline re-run called out in handoff (D-028).
+### Done (dataset gold)
+- Eval case `e054`: cpu too_many → motherboard AM4 DDR4 ≤13000 → expect fresh clarify/too_many. FAILs until agent fix lands.

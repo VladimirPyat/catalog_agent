@@ -224,14 +224,21 @@ def search_found(category: str, count: int, applied: dict[str, Any] | None = Non
     }
 
 
-def products_found(category: str, ids: list[int], applied: dict[str, Any] | None = None) -> dict[str, Any]:
+def products_found(
+    category: str,
+    ids: list[int],
+    applied: dict[str, Any] | None = None,
+    *,
+    count: int | None = None,
+) -> dict[str, Any]:
+    total = count if count is not None else len(ids)
     return {
         "status": "found" if ids else "not_found",
         "category": category,
         "applied": applied if applied is not None else {},
-        "count": len(ids),
+        "count": total,
         "ids": list(ids),
-        "truncated": False,
+        "truncated": total > len(ids),
         "errors": [],
     }
 

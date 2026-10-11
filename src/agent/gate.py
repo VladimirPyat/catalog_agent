@@ -10,8 +10,13 @@ from typing import Literal
 
 GateVerdict = Literal["ok", "bad_input", "abuse_suspect"]
 
+
 def pre_agent_gate(text: str) -> GateVerdict:
-    """Пустой ввод → bad_input; JSON-объект или base64-подобный payload → abuse_suspect."""
+    """Пустой ввод → bad_input; JSON-объект или base64-подобный payload → abuse_suspect.
+
+    Смысловые prompt-injection / jailbreak **не** ловятся здесь (только структура).
+    Их классифицирует LLM (`disposition=abuse_suspect` в classify / single).
+    """
     if text is None or not str(text).strip():
         return "bad_input"
     stripped = str(text).strip()

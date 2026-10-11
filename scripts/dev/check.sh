@@ -8,5 +8,6 @@ cd "$PROJECT_ROOT"
 
 echo "== lint"; "$dir/lint.sh"
 echo "== typecheck"; "$dir/typecheck.sh"
-echo "== bandit"; uv run --locked bandit -q -r "${PY_TARGETS[@]}" -ll
+echo "== bandit"; uv run --locked bandit -q -r "${PY_TARGETS[@]}" -ll \
+  --exclude '*/colab_eval/catalog_agent/*'
 echo "== tests"; "$dir/test.sh"

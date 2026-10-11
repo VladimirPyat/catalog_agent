@@ -76,6 +76,7 @@ FINISH_CLASSIFY_TOOL: dict[str, Any] = {
                         "out_of_scope",
                         "category_unsupported",
                         "multiclass_unsupported",
+                        "abuse_suspect",
                     ],
                 },
                 "category": {"anyOf": [{"type": "string"}, {"type": "null"}]},

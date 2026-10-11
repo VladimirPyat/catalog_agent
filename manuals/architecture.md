@@ -21,7 +21,8 @@ catalog_agent/
 │
 ├── dev/                      # только для разработки (не идёт в Docker)
 │   ├── catalog_build/        # прайс → CSV → атрибуты → импорт в БД → taxonomy.json
-│   └── eval/                 # набор запросов, разметка, прогон, метрики, проверка подменой
+│   ├── eval/                 # датасет, SQL-оракул, runner/scorer, сборка Colab-бандла
+│   └── colab_eval/           # ноутбук eval + генерируемый catalog_agent/ для Google Drive
 │
 ├── config/
 │   ├── agent.yaml            # режим агента и пороги (max_results, max_ids, …)
@@ -98,7 +99,7 @@ catalog_agent/
 
 `src/llm/` — тонкий OpenAI-совместимый транспорт (SDK `openai` + любой `base_url`), без pydantic-ai. Реестр провайдеров и задачи лежат в `config/llm/` (`providers.yaml`, `classify.yaml`, `search.yaml`, `single.yaml`); ключи API только в окружении. Фабрика `create_client(task)` читает задачу и **сразу падает**, если нет ключа выбранного провайдера. Есть разбор структурированного JSON с повторами починки (`json_retries` из `config/agent.yaml`) и скриптовый `FakeLLMClient` для offline-проверок. Промпты версионируются в `src/llm/prompts/` (`classify_v1.md`, `search_v1.md`, `single_v1.md`); список категорий и схемы фильтров подставляются кодом.
 
-`src/agent/` — оркестратор диалога. Перед LLM срабатывает gate: пустой ввод → `bad_input`, JSON-объект или base64-подобный payload (в т.ч. короткий padded) → `abuse_suspect`. Режим `dual` (по умолчанию): классификатор (`disposition` + `category` slug) → при `ok` цикл инструментов поиска с терминальным `finish`. Режим `single` — тот же публичный контракт, но один клиент/промпт (сначала `finish_classify`, затем поиск). Память сессии (категория, `applied`, `count`, id, `clarify_used`) держит код; товары берутся только из `get_products` (код запрещает вызов при первом `too_many` / пустой выборке). При refine без `search_with_filters` или с пустым `applied` — повторная классификация (с подсказкой prior category). Пользовательские тексты — русские шаблоны по статусу (см. `manuals/agent_scenarios.md`), модель их не сочиняет. Пороги — `config/agent.yaml` (`max_results`, `max_ids`, `step_cap`, `json_retries`, `mode`). На каждый ход пишется одна JSONL-строка в `data/traces/` (без ключей API). Публичная точка входа: `handle_turn(text, session, runtime) → AgentReply`.
+`src/agent/` — оркестратор диалога. Перед LLM срабатывает gate: пустой ввод → `bad_input`, JSON-объект или base64-подобный payload (в т.ч. короткий padded) → `abuse_suspect`. Смысловые prompt-injection классифицирует LLM (`disposition=abuse_suspect`), не regex-gate. Режим `dual` (по умолчанию): классификатор (`disposition` + `category` slug) → при `ok` цикл инструментов поиска с терминальным `finish`. Режим `single` — тот же публичный контракт, но один клиент/промпт (сначала `finish_classify`, затем поиск). Память сессии (категория, `applied`, `count`, id, `clarify_used`) держит код; товары берутся только из `get_products` (код запрещает вызов при первом `too_many` / пустой выборке). При refine без `search_with_filters` или с пустым `applied` — повторная классификация (с подсказкой prior category). Пользовательские тексты — русские шаблоны по статусу (см. `manuals/agent_scenarios.md`), модель их не сочиняет. Пороги — `config/agent.yaml` (`max_results`, `max_ids`, `step_cap`, `json_retries`, `mode`). На каждый ход пишется одна JSONL-строка в `data/traces/` (без ключей API). Публичная точка входа: `handle_turn(text, session, runtime) → AgentReply`.
 
 ### API и веб-чат
 
