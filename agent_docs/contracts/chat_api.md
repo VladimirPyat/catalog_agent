@@ -1,8 +1,9 @@
 # Contract: chat_api
 
-Status: REFINED in stage S3 (2026-10-11, Phase A — waiting ✅).
+Status: REFINED in stage S3 (2026-10-11). Phase B instructions READY — awaiting implementation + TEST_PASS → STABLE.
 Changelog:
 - S3 Phase A (2026-10-11): channel-agnostic ChatService; HTML form + JSON; memory sessions; hints; traces; cards enrichment (ticket).
+- S3 Phase B (2026-10-11): locked PRG 303; hints.filters simplified shape; JSON returns `trace_id` only; cards soft-fail.
 
 - Purpose: HTTP and in-process boundary between browsers (and later Telegram) and the S2 agent. Does not change `agent_reply` semantics.
 - Producer: `src/api/` (+ Jinja templates in `src/web/`). Consumer: browser, TestClient; future bot adapters.
@@ -35,7 +36,7 @@ get_messages(channel: str, conversation_id: str) -> list[ChatMessage]
 ```
 
 - `cards` / per-message `cards`: empty if no products or cards ticket unavailable.
-- `hints.filters`: empty unless session is in search phase with a category; then facet list suitable for sidebar (from taxonomy / last options). Shape may mirror get_options facets or a simplified `{key, label, values[{value, count}]}` — pick one in coder instructions and keep stable.
+- `hints.filters`: empty unless session is in search phase with a category; shape **locked** — `[{key, label, values: [{value, count}]}]` (from last `options` or simplified taxonomy).
 - `messages`: last N turns (`max_history_messages` from `config/web.yaml`).
 
 ## HTTP
@@ -44,7 +45,7 @@ get_messages(channel: str, conversation_id: str) -> list[ChatMessage]
 |---|---|---|---|
 | GET | `/health` | — | `{"status":"ok"}` |
 | GET | `/` | — | HTML chat page (history + hints from cookie session) |
-| POST | `/` | form: `text` (required) | HTML chat page after one turn (303 redirect to GET `/` **or** 200 re-render — choose one in coder_3; prefer **PRG**: 303 to GET) |
+| POST | `/` | form: `text` (required) | **PRG:** 303 redirect to `GET /` after one turn |
 | POST | `/v1/chat` | JSON `{"text":"…"}` + cookie or `X-Conversation-Id` | JSON `ChatTurnResult` (or `{reply, cards, messages, hints}`) |
 | POST | `/v1/session/reset` | — | clears session; new id via Set-Cookie; `{"ok": true}` |
 | GET | `/v1/hints` | — | `{categories, filters}` for current session |
@@ -114,5 +115,4 @@ No API keys in this file.
 
 ## Open points
 
-- Soft-fail vs hard-fail when cards ticket missing (recommend soft).
-- Whether JSON `/v1/chat` embeds full trace summary or only `trace_id` (recommend `trace_id` only; HTML may inline a fetch or server-side include when `show_trace_panel`).
+- None for MVP S3 (Phase B locked: cards soft-fail; JSON carries `trace_id` only; HTML may server-include trace summary when `show_trace_panel`).

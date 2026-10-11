@@ -3,7 +3,8 @@
 Status: DRAFT (Architect v3, 2026-10-07). Living document: @Planner refines a module's section in the stage that builds it (changelog line per change).
 Changelog:
 - 2026-10-10 — S2 refine `llm` + `agent` (dual/single, templates, finish protocol, `config/agent.yaml`); contracts `agent_reply` / `llm_engine`.
-- 2026-10-11 — S4 Phase A refine `eval` (Colab harness, SQL oracle over CSV, tool vs retrieval checks); catalog lookups `skus_by_ids` / `products_by_ids` planned via ticket (non-tool, agent unchanged).
+- 2026-10-11 — S4 Phase A refine `eval` (Colab harness, SQL oracle over CSV, tool vs retrieval checks); catalog lookups via ticket.
+- 2026-10-11 — S4 T1: `src/catalog/lookup.py` TEST_PASS; `tools_api` § Non-tool lookups; eval uses `catalog.lookup`.
 - 2026-10-11 — S3 Phase A refine `api + web` (ChatService, HTML form, no compromise block); contract `chat_api`.
 
 ## Data flow
@@ -91,7 +92,7 @@ Offline pipeline (S0): price list → CSV → attributes → DB → taxonomy. On
 - Success check: live 15–20+ scenario queries; ids ⊂ DB; templates match manuals; dual mode primary.
 - Open points: optional slug_alt enrichment; Show-as-is deferred (not S3 — needs agent change / D-028). Contract → `agent_reply`. Human scenarios → `manuals/agent_scenarios.md`.
 
-### api + web (S3) — REFINED 2026-10-11 (Phase A, waiting ✅)
+### api + web (S3) — REFINED 2026-10-11 (Phase B instructions READY)
 - Purpose: channel-agnostic chat service for people (web now; Telegram later on the same service) and a simple HTML-form UI to exercise every `agent_reply` status.
 - Input: form POST or JSON `text` + cookie `conversation_id`; clarify controls submit plain Russian text (not structured choices).
 - Output: rendered chat (messages, facet→text buttons, product cards, collapsible trace); JSON twin `POST /v1/chat`; `GET /v1/traces/{trace_id}`; sidebar hints (categories / filters).
@@ -105,6 +106,6 @@ Offline pipeline (S0): price list → CSV → attributes → DB → taxonomy. On
 - Input: dataset CSV `data/eval/dataset/v1/dataset_v1.csv` (one row per turn: status, classifier, filters, `get_products`, SQL, expected SKUs); catalog CSV (oracle); prebuilt `catalog.db` + taxonomy hash; provider registry `config/llm/providers.yaml` + keys from env / Colab secrets.
 - Output: run folder `results/<provider>/<model>/<version>/` — append-only `turns.jsonl`, traces, `machine.csv` (checks per turn), `human.csv` (query + full product lines), `summary.md`, `run_meta.json` with snapshot id. Shapes → `contracts/eval_dataset.md`.
 - Code: `dev/eval/` (oracle, dataset gate, providers, probe, runner, score, report, bundle builder); Colab package `dev/colab_eval/` (notebook + generated `catalog_agent/` copied to `MyDrive/catalog_agent`). Colab modules import only stdlib + runtime `src/{core,db,catalog,llm,agent}` + sqlalchemy/openai (no fastapi, alembic, openpyxl).
-- Depends on: agent (`handle_turn`, `build_runtime` with injected clients), executor (`run_tool` for the matched set), taxonomy validator (canonical filters). Id→SKU / product lines: temporary helpers in `dev/eval/` until ticket `s4_product_lookup` (deferred, wait for S3).
+- Depends on: agent (`handle_turn`, `build_runtime` with injected clients), executor (`run_tool` for the matched set), taxonomy validator (canonical filters), `catalog.lookup` (`skus_by_ids` / `products_by_ids`, T1 TEST_PASS).
 - Success check: gate — gold filters via executor == SQL set for every search turn; mutation check flips the right check; resume skips done cases without overwriting; baseline per provider with snapshot id.
 - Open points: holdout split after collection; model comparison after first results; human eval via S3 UI (follow-up). Plan → `plans/stage_4.md`.

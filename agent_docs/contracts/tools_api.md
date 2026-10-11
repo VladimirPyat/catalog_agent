@@ -8,9 +8,10 @@ Changelog:
 - S1 pass 3 (2026-10-09): user answers — no relaxation; no config in S1 (deliver-or-clarify threshold → S2); statuses `found | empty | invalid`; internal DB ids; `$in` with several values allowed.
 - S1 amendment 1 (2026-10-09, user decision after test_1): uniform `invalid` shape — every key present; unknown scalars (`count`, `truncated`, `product_count`, `label`) = `null`, collections empty (§ Invalid result shape).
 - STABLE (2026-10-09): implemented and tested in S1. Clarified from fixes D-1…D-4: non-finite or float-overflowing numbers → `bad_type` (results are strict JSON, no NaN/Infinity); price `bad_type` allowed = `["number >= 0"]`; `limit` ≤ 2**63 − 1 (SQLite INTEGER) else `bad_arg`; unknown tool → `{status, errors}` only (no tool shape).
+- S4 T1 (2026-10-11, `TEST_PASS`, report `test_4_t1.md`): § Non-tool lookups — `skus_by_ids` / `products_by_ids` in `src/catalog/lookup.py`; not in `tool_schemas` / `run_tool`; agent snapshot unchanged (D-028).
 
-- Purpose: what the agent (S2) can ask the catalog; eval (S4) replays gold tool calls through the same dispatcher. The LLM never writes SQL (D-009); product ids in replies come only from `get_products`; links and cards are built by the backend (S3).
-- Producer: `src/catalog/filters.py` (`get_all_filters`, `category_list`), `src/catalog/executor.py`, `src/catalog/tools.py` (`tool_schemas`, `run_tool`). Consumers: agent (S2), api/web (S3), eval (S4), `dev.catalog_build taxonomy` (snapshot file).
+- Purpose: what the agent (S2) can ask the catalog; eval (S4) replays gold tool calls through the same dispatcher. The LLM never writes SQL (D-009); product ids in replies come only from `get_products`; links and cards are built by the backend (S3). Non-tool lookups enrich ids for eval / UI without exposing them to the LLM.
+- Producer: `src/catalog/filters.py` (`get_all_filters`, `category_list`), `src/catalog/executor.py`, `src/catalog/tools.py` (`tool_schemas`, `run_tool`), `src/catalog/lookup.py` (`skus_by_ids`, `products_by_ids`). Consumers: agent (S2, tools only), api/web (S3), eval (S4), `dev.catalog_build taxonomy` (snapshot file).
 
 ## Agent workflow these tools serve (S2 implements it)
 
@@ -92,6 +93,35 @@ On `status: invalid` no query runs, and the result keeps every key of the tool's
 
 `errors` = `[{field, reason, allowed, suggest}]`: validator reasons (`unknown_category`, `unknown_key`, `bad_op`, `bad_type`, `unknown_value`) + `unknown_tool`, `bad_json`, `bad_arg`. `suggest` = up to 3 closest allowed items (rapidfuzz, contract `taxonomy`), `[]` if none.
 
+## Non-tool lookups (S4 T1)
+
+Code-only helpers in `src/catalog/lookup.py`. **Not** in `tool_schemas`, **not** callable via `run_tool`, never shown to the LLM. Agent / prompts / `config/agent.yaml` unchanged → D-028 snapshot holds. SKU = `products.source_id` (shop code, unique, TEXT with leading zeros).
+
+| Function | Input | Output |
+|---|---|---|
+| `skus_by_ids(session, ids)` | sequence of internal `products.id` | `list[str]` of `source_id`, **same order** as input (duplicates preserved) |
+| `products_by_ids(session, ids)` | same | `list[dict]` full rows, same order |
+
+Rules (both):
+- Empty `ids` → `[]` without a DB query.
+- Unknown id or soft-deleted (`is_deleted = true`) → `LookupError` listing missing ids (first-occurrence order).
+- Single query path with `WHERE id IN …`, chunked by 500; attribute values via `selectinload` (no N+1). Read-only.
+
+`products_by_ids` item (JSON-serialisable, key order fixed):
+
+```json
+{"id": 412, "source_id": "117290", "category": "gpu", "name": "Видеокарта …", "model_code": "…",
+ "price": "54999.00", "availability": "in_stock",
+ "attributes": {"brand": "MSI", "gpu_model": "RTX 5060 Ti", "vram": 16.0}}
+```
+
+- `price` = string with 2 decimals (from `Numeric`, no float rounding).
+- `attributes` = all stored values of the product (incl. card-only / `agent_filterable = false`); key → `value_num` for `num`, bool for `bool`, else `value_str`; missing values omitted; keys ordered by `attribute_id`.
+
+Consumers: eval runner/scorer (`matched_skus`, `delivered_skus`, human table); S3 cards (`s3_catalog_cards` projects these rows). Optional HTTP lookup → S3 / Part B of the ticket.
+
+Success check: `agent_docs/reports/test_4_t1.md` (LOOKUP-1…5 + chunk boundary); ids from `get_products` → SKUs match CSV `source_id`.
+
 ## Success check (S1)
 
 - `get_all_filters` = `taxonomy.json` categories; every count = DB count; price range = DB min/max.
@@ -100,6 +130,5 @@ On `status: invalid` no query runs, and the result keeps every key of the tool's
 
 ## Open points
 
-- S4 (2026-10-11, planned via ticket `agent_docs/drafts/tickets/s4_product_lookup.md`): non-tool code lookups `skus_by_ids` / `products_by_ids` in `src/catalog/lookup.py` — not in `tool_schemas`, never seen by the LLM; tool shapes above unchanged. Consumers: eval (SKU + product lines), S3 cards.
 - S3 (2026-10-11, ticket `agent_docs/drafts/tickets/s3_catalog_cards.md`): `cards_by_ids` in `src/catalog/cards.py` + `config/cards.yaml` projects `products_by_ids` rows for the UI; still non-tool, no LLM exposure.
 - S2 (plan 2026-10-10): thresholds in `config/agent.yaml`; inject category filter schemas by code (model need not call `filters_by_category`); `limit` maximum in tool schemas may equal `max_ids`; category reset = re-classify on 0 filters / new query (no catalog `new_search` tool in MVP); agent-level `finish` is not an executor tool. S2 BUG-001 (2026-10-10): `too_many` / `within_limit` and `get_products_forbidden` seen by the LLM are **agent-layer annotations** (`src/agent/orchestrator.py`, contract `agent_reply` § Search observation), not executor fields — `run_tool` results keep the shapes above. S5: name/token search, tags, compound filters, compatibility.

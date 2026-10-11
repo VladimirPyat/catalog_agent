@@ -86,4 +86,4 @@ Rates exclude `run_error` turns. Mutation operators (drop/replace filter, change
 ## Open points
 
 - Holdout split: v1 is all `dev` (46 cases); holdout at S5 if no larger set appears (stage_4 § 3.3).
-- Lookups `skus_by_ids` / `products_by_ids` in `src/catalog/` — ticket `s4_product_lookup` **deferred** (wait for S3). Until then: temporary helpers in `dev/eval/` only.
+- Lookups: use `catalog.lookup` (`tools_api` § Non-tool lookups; T1 TEST_PASS). No harness-local duplicate.

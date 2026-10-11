@@ -5,7 +5,7 @@ Run mode: offline sandbox. Live Colab runs are **user HITL** (not pytest live on
 
 ## Scope
 
-Own `tests/` only. Prove: SQL oracle, dataset gate, filter canonicalisation, scorer + mutation check, resume behaviour, temporary idmap, bundle preflight (no real LLM required — FakeLLM / recorded turns OK).
+Own `tests/` only. Prove: SQL oracle, dataset gate, filter canonicalisation, scorer + mutation check, resume behaviour, harness use of `catalog.lookup`, bundle preflight (no real LLM required — FakeLLM / recorded turns OK). Lookup unit coverage already in `test_catalog_lookup.py` (T1) — do not re-test the whole lookup module here.
 
 Do **not** edit `src/`, `dev/` (except reading), or gold labels in the dataset to make tests pass — report FAIL.
 
@@ -27,7 +27,7 @@ Do **not** edit `src/`, `dev/` (except reading), or gold labels in the dataset t
 |---|---|
 | T4-I1 | Gate on real CSV + imported DB: for every **search** row in the draft (or frozen v1), executor `source_id` set == SQL set |
 | T4-I2 | Count bands: results ≤10, too_many 11…25, empty 0 on the draft |
-| T4-I3 | Temporary `dev.eval.idmap`: ids from `get_products` → SKUs match CSV `source_id`; order / unknown id |
+| T4-I3 | Runner/scorer wiring: after a FakeLLM search turn, `catalog.lookup.skus_by_ids` on delivered / matched ids equals CSV `source_id` (smoke; full lookup tests = T1) |
 | T4-I4 | Bundle preflight (or builder dry-run): DB counts = CSV; taxonomy hash; Colab import graph of `dev/eval` modules does not import `dev.catalog_build` / `openpyxl` / `alembic` / `fastapi` |
 | T4-I5 | End-to-end smoke: FakeLLM scripted tool sequence for one `results` and one `too_many` case → `turns.jsonl` + `score` → expected pass/fail |
 
@@ -64,4 +64,4 @@ After user Colab runs land under `data/eval/results/`, write `eval_s4_baseline.m
 - Offline suite green; mutation check fails as designed.
 - Gate green on frozen (or draft) dataset.
 - Bundle smoke without full project install surface.
-- Clear note that SKU idmap is temporary under `dev/eval` until ticket `s4_product_lookup`.
+- Clear note that SKUs come from `catalog.lookup` (T1 done); no duplicate `dev/eval/idmap.py`.

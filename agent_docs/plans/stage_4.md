@@ -5,8 +5,9 @@ Inputs: user answers Q1–Q18 (2026-10-11), Phase A ✅ (2026-10-11), ticket `ag
 Instructions → `coder_4.md`, `tester_4.md`. Backend ticket deferred.
 Changelog:
 - Phase A pass 1 (2026-10-11): Colab-first eval with a minimal harness; SQL oracle over CSV; separate tool vs retrieval scoring; backend lookup split into a parallel ticket.
-- Phase A ✅ (2026-10-11): real-agent Colab bundle approved; catalog.db + CSV oracle; scoring rules; ~46 cases. Ticket `s4_product_lookup` **deferred** until S3 backend changes are clearer.
-- Phase B (2026-10-11): dataset draft (46 cases / 53 turns); coder/tester instructions; `eval-data.mdc` + `paths-access` Project folders draft; temporary eval-local id→SKU join until the ticket.
+- Phase A ✅ (2026-10-11): real-agent Colab bundle approved; catalog.db + CSV oracle; scoring rules; ~46 cases. Ticket `s4_product_lookup` briefly deferred, then Part A launched and passed.
+- Phase B (2026-10-11): dataset draft (46 cases / 53 turns); coder/tester instructions; `eval-data.mdc` + `paths-access` Project folders draft.
+- T1 DONE (2026-10-11): `src/catalog/lookup.py` TEST_PASS; eval harness must use `catalog.lookup` (no `dev/eval/idmap.py`); contract `tools_api` § Non-tool lookups.
 
 ## 0. Scope
 
@@ -21,7 +22,7 @@ Masterplan S4 exit: frozen dataset v1, runner calling the agent directly (no UI)
 
 **Out of scope**
 - Any agent / prompt / tool change (D-028 baseline stays valid).
-- Backend lookups `skus_by_ids` / `products_by_ids` — implemented by the parallel ticket `agent_docs/drafts/tickets/s4_product_lookup.md` (S4 harness consumes them).
+- Backend lookups `skus_by_ids` / `products_by_ids` — **done** (`src/catalog/lookup.py`, ticket TEST_PASS); S4 harness imports them.
 - qwen runs (user saves quota; may run locally later), model comparison beyond defaults (after the first results).
 - Human evaluation through the S3 UI by colleagues — follow-up after S3 (§ 9).
 - Masterplan edits: deviations are recorded here and in the stage report for @Architect (§ 8).
@@ -31,7 +32,7 @@ Masterplan S4 exit: frozen dataset v1, runner calling the agent directly (no UI)
 | # | Decision |
 |---|---|
 | Q1 | SKU = `products.source_id` (shop code, unique in DB and CSV). |
-| Q2/Q3 | The agent is unchanged: it sees only counts; ids stay in code memory. Eval converts ids → SKU / full rows. Ticket `s4_product_lookup` is **deferred** (wait for S3 backend); until then `dev/eval` uses a harness-local ORM join on `products` (not `src/catalog/lookup.py`). Dataset freeze / SQL oracle need only CSV. |
+| Q2/Q3 | The agent is unchanged: it sees only counts; ids stay in code memory. Eval converts ids → SKU / full rows via `catalog.lookup` (T1 TEST_PASS). Dataset freeze / SQL oracle need only CSV. |
 | Q4 | `dev/colab_eval/` holds the notebook and `catalog_agent/`; the user copies `catalog_agent/` to `MyDrive/catalog_agent`. Inside: `catalog/` (CSV, optional `1sm_price.xlsx`, DB), `dataset/` (CSV), `results/<provider>/`. Colab secrets: `OPENAI_API_KEY`, `NVIDIA_API_KEY`, `GEMINI_API_KEY`. First notebook cell lists models per provider; the user comments out a broken provider. |
 | Q5 | No `uv`, no exported requirements in Colab. Minimal installs: only what the harness imports and Colab lacks (expected: `rapidfuzz`, `pydantic-settings`; `openai`, `pydantic`, `sqlalchemy`, `pyyaml`, `pandas`, `sqlite3` are normally preinstalled — the cell installs only missing ones). Project packages may be installed in Colab without extra approval; nothing else. |
 | Q6/Q8 | No xlsx parsing in Colab. The agent uses a prebuilt `catalog.db` (copied, built locally by the tested S0 pipeline); the SQL oracle runs over the CSV loaded into in-memory SQLite (stdlib `csv` + `sqlite3`; pandas only for display). |
@@ -187,11 +188,11 @@ New folder (approved by the user in Q4): `dev/colab_eval/` — Colab package; wr
 
 | Step | Who | Depends on |
 |---|---|---|
-| T1 ticket `s4_product_lookup` | deferred | after S3 backend clarity |
+| T1 ticket `s4_product_lookup` Part A | DONE (TEST_PASS) | — |
 | D1 dataset draft | @Planner (done: `eval_dataset_v1_draft.csv`) | Phase A ✅ |
-| C1 `dev/eval` oracle + fill + validate + review sheet + freeze (+ temporary id→SKU join in harness) | @Coder | — |
+| C1 `dev/eval` oracle + fill + validate + review sheet + freeze | @Coder | T1 |
 | D2 gate + user review + freeze v1 | @Coder runs, user reviews | D1, C1 |
-| C2 runner, score, report, probe, providers, bundle, notebook, manual | @Coder | C1 (temp join OK; replace with ticket later) |
+| C2 runner, score, report, probe, providers, bundle, notebook, manual | @Coder | C1 + `catalog.lookup` |
 | Test: offline units + integration (gate, resume, FakeLLM bundle smoke) | @Tester | C1, C2 |
 | R1 Colab run (openai / nvidia / gemini, one run each) | user | D2, C2 |
 | R2 baseline report `agent_docs/reports/eval_s4_baseline.md` | @Tester | R1 |
@@ -208,15 +209,15 @@ New folder (approved by the user in Q4): `dev/colab_eval/` — Colab package; wr
 
 - D-029: Colab is the primary eval venue (not only model comparison); bundle = runtime `src/` copy + prebuilt DB + CSV.
 - D-022: expected result = full SKU set from an SQL oracle over CSV (not anchor ids / min count); tool and retrieval scored separately.
-- New non-tool catalog lookups (`skus_by_ids`, `products_by_ids`) via ticket; agent snapshot unchanged (user Q3).
+- Non-tool catalog lookups (`skus_by_ids`, `products_by_ids`) delivered (T1); agent snapshot unchanged (user Q3).
 - New folder `dev/colab_eval/`; § 6 layout row.
 
 ## 9. Follow-ups
 
 - Human eval: colleagues query through the S3 UI; their queries + verdicts feed dataset v2 / S5 holdout.
 - Model comparison (cheap vs expensive per provider) after first results; qwen run locally if quota allows.
-- HTTP endpoint for product lookup — S3 (ticket part B).
+- HTTP endpoint for product lookup — S3 (ticket part B), if still needed after cards.
 
 ## 10. Open questions
 
-None blocking for coding. User review of `eval_dataset_v1_draft.csv` happens after `fill-oracle` / `validate` (D2). Ticket T1 remains deferred.
+None blocking for coding. User review of `eval_dataset_v1_draft.csv` happens after `fill-oracle` / `validate` (D2).

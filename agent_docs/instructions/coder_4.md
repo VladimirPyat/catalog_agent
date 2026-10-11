@@ -7,9 +7,9 @@ Run mode: offline in sandbox. No live LLM on the blocked host. Colab runs are do
 
 S2 delivered the agent (`handle_turn`, traces with `tool_events`). S4 adds: dataset tools, SQL oracle over CSV, runner/scorer, Colab package that copies the **real** runtime modules (not a simplified agent). Agent / prompts / `config/agent.yaml` / tool shapes stay unchanged (D-028 snapshot).
 
-**Deferred:** ticket `agent_docs/drafts/tickets/s4_product_lookup.md` (`skus_by_ids` / `products_by_ids` in `src/catalog/`). Until it lands, put a **temporary harness-local** id→SKU / id→product-row helper inside `dev/eval/` only (ORM read of `products` / attributes). Do **not** add `src/catalog/lookup.py` in this stage. Mark the temp helper with a short comment `TODO(s4_product_lookup)`.
+**Lookups (done):** ticket `s4_product_lookup` Part A `TEST_PASS` — use `catalog.lookup.skus_by_ids` / `products_by_ids` (`src/catalog/lookup.py`, contract `tools_api` § Non-tool lookups). Do **not** add a parallel `dev/eval/idmap.py`; do not re-implement ORM joins in the harness.
 
-Read before coding: `stage_4.md`, `contracts/eval_dataset.md`, `contracts/tools_api.md`, `contracts/agent_reply.md`, dataset draft CSV, `llm-wrapper-design.mdc` (provider clients only).
+Read before coding: `stage_4.md`, `contracts/eval_dataset.md`, `contracts/tools_api.md` (§ Non-tool lookups), `contracts/agent_reply.md`, dataset draft CSV, `llm-wrapper-design.mdc` (provider clients only).
 
 Write scope: `dev/eval/`, `dev/colab_eval/eval_colab.ipynb`, `.gitignore` / `.cursorindexingignore` lines for new ignored trees, `manuals/eval_colab.md` + links in `manuals/index.md` and root `README.md`, «Структура проекта» row in `manuals/architecture.md` for `dev/colab_eval/`. Copy dataset draft into `data/eval/dataset/v1/` only after validate+user review (or leave freeze as an explicit last step the user triggers).
 
@@ -33,17 +33,15 @@ CLI: `uv run --locked python -m dev.eval <cmd>` with subcommands:
 | `score` | regenerate `machine.csv` / `human.csv` / `summary.md` from a `turns.jsonl` |
 | `run` | local runner (optional smoke with FakeLLM or one provider if keys exist) |
 
-Modules (suggested): `oracle.py`, `dataset.py`, `providers.py`, `probe.py`, `runner.py`, `score.py`, `report.py`, `bundle.py`, `idmap.py` (temporary joins), `__main__.py`.
+Modules (suggested): `oracle.py`, `dataset.py`, `providers.py`, `probe.py`, `runner.py`, `score.py`, `report.py`, `bundle.py`, `__main__.py`.
 
 Oracle rules: contract `eval_dataset` — `source_id` stays **TEXT** (leading zeros). One `SELECT source_id FROM <slug> …` only.
 
 Canonical filters for scoring: run both expected and actual through `validate_filters` / applied form; single-value `$in` ≡ `$eq`; `$in` compared as a set; numbers as float.
 
-### 2. Temporary id map (`dev/eval/idmap.py`)
+### 2. Id → SKU / product rows
 
-- `skus_by_ids(session, ids) -> list[str]` and `products_by_ids(session, ids) -> list[dict]` — same shapes as the deferred ticket, but **only** under `dev/eval/`.
-- Order = input order; unknown / soft-deleted → error listing ids.
-- Used by runner/scorer for `matched_skus`, `delivered_skus`, human table. Replace with `catalog.lookup` when ticket lands.
+Import `from catalog.lookup import skus_by_ids, products_by_ids`. Use them in the runner/scorer for `matched_skus`, `delivered_skus`, and the human table. Bundle copies `src/catalog/` (includes `lookup.py`) into Colab — no extra package.
 
 ### 3. Runner + score + resume
 
@@ -51,7 +49,7 @@ Canonical filters for scoring: run both expected and actual through `validate_fi
 - Providers for Colab first run: `openai`, `nvidia`, `gemini` (registry default models). Skip `qwen`.
 - Run folder: `results/<provider>/<model_slug>/<dataset_version>/`.
 - Append-only `turns.jsonl`; never overwrite. Skip cases whose latest attempt has no `run_error`. After `max_consecutive_errors` (default 3) stop.
-- Extract tool events from the agent trace (`tool_events`). Retrieval set = call `get_products` without limit on final `applied`, then idmap → SKUs; compare to `exp_skus`.
+- Extract tool events from the agent trace (`tool_events`). Retrieval set = call `get_products` without limit on final `applied`, then `skus_by_ids` → SKUs; compare to `exp_skus`.
 - Unexpected `get_products` (including rejected `get_products_forbidden`) fails `gp_ok` when `exp_get_products=no`.
 - Taxonomy hash mismatch vs manifest → refuse to run.
 
@@ -105,4 +103,4 @@ If validate fails on a draft row → stop and report; do not silently change gol
 - Bundle builds without openpyxl/alembic imports from Colab modules.
 - Resume: second `run` skips done cases; no truncation of `turns.jsonl`.
 - Mutation helpers exist for @Tester (or pure functions in `score.py`).
-- No agent/prompt/config behaviour change; no `src/catalog/lookup.py` yet.
+- No agent/prompt/config behaviour change; lookups only via existing `catalog.lookup` (do not duplicate under `dev/eval/`).

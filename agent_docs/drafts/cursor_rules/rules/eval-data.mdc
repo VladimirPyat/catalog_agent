@@ -13,7 +13,7 @@ alwaysApply: false
 
 **Role:** @Coder / @Tester / @Planner when working on eval dataset, oracle, runner, or Colab package.
 
-**Context:** Contract `agent_docs/contracts/eval_dataset.md`. Plan `agent_docs/plans/stage_4.md`. Agent baseline D-028 — do not change agent behaviour to improve scores. Lookups ticket `s4_product_lookup` may be deferred; harness-local idmap under `dev/eval/` is temporary.
+**Context:** Contract `agent_docs/contracts/eval_dataset.md`. Plan `agent_docs/plans/stage_4.md`. Agent baseline D-028 — do not change agent behaviour to improve scores. Id→SKU / product rows: `catalog.lookup` (`tools_api` § Non-tool lookups); do not duplicate under `dev/eval/`.
 
 ## Dataset
 
@@ -27,7 +27,7 @@ alwaysApply: false
 1. SQL oracle is independent of EAV: in-memory tables from `data/catalog_ready/<slug>.csv`.
 2. Score **tool** (status, classifier, canonical filters, get_products) and **retrieval** (SKU set) separately; list disagreements for humans.
 3. Mutation check is mandatory: altered gold/predictions must fail the matching check.
-4. Agent never sees ids; harness maps ids → SKU / product lines after the turn.
+4. Agent never sees ids; harness maps ids → SKU / product lines after the turn via `catalog.lookup`.
 
 ## Colab
 

@@ -1,7 +1,7 @@
 # Ticket: catalog product lookups (`skus_by_ids`, `products_by_ids`)
 
-Status: **DEFERRED** (2026-10-11) — user: wait for further backend changes in stage 3 before launching. Draft kept for later. Origin: S4 answers Q2/Q3.
-Interim: S4 harness uses temporary id→SKU / product-row joins in `dev/eval/idmap.py` (not `src/catalog/lookup.py`). Replace when this ticket lands.
+Status: **TEST_PASS** (2026-10-11) — Part A verified (`tests/integration/test_catalog_lookup.py`, report `agent_docs/reports/test_4_t1.md`). Origin: S4 answers Q2/Q3.
+Follow-up (Planner): contract `tools_api` § Non-tool lookups filled; `coder_4` / `tester_4` / `stage_4` point eval at `catalog.lookup` (no `dev/eval/idmap.py`).
 Consumer: S4 eval harness (`dev/eval`), later S3 product cards / lookup endpoint.
 Run mode: sandbox is enough (offline, no network, no new dependencies).
 
@@ -40,7 +40,7 @@ Rules (both):
 - `price` = string with 2 decimals (no float rounding of `Numeric`).
 - `attributes` = all attribute values of the product (incl. card-only, `agent_filterable = false`), key → `value_num` for `num`, bool for `bool`, else `value_str`; missing values omitted; keys sorted by attribute id.
 
-Contract: add a section «Non-tool lookups» to `agent_docs/contracts/tools_api.md` is done by @Planner after TEST_PASS (open point already noted). @Coder updates `manuals/architecture.md` (module list of `src/catalog/`).
+Contract: «Non-tool lookups» in `agent_docs/contracts/tools_api.md` — done by @Planner after TEST_PASS. @Coder updated `manuals/architecture.md` (module list of `src/catalog/`).
 
 Acceptance:
 - `scripts/dev/check.sh` green (ruff, mypy, bandit, offline tests).

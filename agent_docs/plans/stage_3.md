@@ -1,8 +1,9 @@
 # Stage 3 — Web chat for people (parallel with S4)
 
-Status: PHASE_A_DRAFT (2026-10-11) — waiting for user ✅. Masterplan v3.3 row S3 (parallel with S4, D-028). Depends on S2 DONE (agent baseline commit `0d471d0`).
+Status: INSTRUCTIONS_READY (2026-10-11, Phase A ✅ → Phase B). Masterplan v3.3 row S3 (parallel with S4, D-028). Depends on S2 DONE (agent baseline commit `0d471d0`). Instructions → `coder_3.md`, `tester_3.md`.
 Changelog:
 - pass 1 (2026-10-11): user answers Q1–Q12 applied; channel-agnostic ChatService + HTML form UI; product cards via parallel ticket; deploy/logging/backend catalog work in tickets (not in this stage’s coder scope).
+- Phase B (2026-10-11): user ✅ Phase A; `instructions/coder_3.md` + `tester_3.md` READY. Locked: PRG 303, hints.filters simplified shape, JSON without embedded trace, cards soft-fail.
 
 ## 0. Scope
 
@@ -109,7 +110,7 @@ Telegram (later) ──JSON──► src/api (routes)
 | `manuals/manual_testing.md` | HITL browser steps (S2 pack subset) |
 | `manuals/architecture.md`, `configuration_guide.md`, `quickstart.md`, `index.md` | as in documentation.mdc |
 
-Exact file list locked in Phase B `coder_3.md`.
+Exact file list locked in `instructions/coder_3.md`.
 
 ## 3. Contracts
 
@@ -137,9 +138,9 @@ Exact file list locked in Phase B `coder_3.md`.
 | [`s3_app_logging.md`](../drafts/tickets/s3_app_logging.md) | process logging config + optional file under `data/logs/` |
 | [`s3_1_deploy.md`](../drafts/tickets/s3_1_deploy.md) | deploy / bind / IP daily quota (~20) when moving off localhost |
 
-## 6. Open points for Phase A ✅
+## 6. Open points
 
-None blocking. Soft order: lookup → cards → wire enrich in S3. S3 can ship page without cards (ids only) if tickets lag.
+Phase A ✅ closed. Soft order unchanged: lookup → cards → enrich; S3 ships with soft-fail cards if tickets lag.
 
 ## 7. Carry-over
 
