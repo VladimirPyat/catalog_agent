@@ -2,7 +2,7 @@
 
 ## 0. Header
 
-- Version: v3.2 · Status: APPROVED (user ✅ 2026-10-07) · Date: 2026-10-07 · Author: @Architect
+- Version: v3.3 · Status: APPROVED (user ✅ 2026-10-10) · Date: 2026-10-10 · Author: @Architect
 - Inputs: `docs/tz.md`, `docs/agent_draft.md`, `docs/1sm_price.xlsx` (catalog, 2026-10-06), `docs/vist-price-190118 .xls` (structure example only), `agent_docs/drafts/eval_query_samples.md` (22 raw queries).
 - Detail: `agent_docs/plans/system_design.md` (modules, data flow), `agent_docs/contracts/` (boundaries). Both DRAFT; @Planner refines them per stage.
 
@@ -13,13 +13,14 @@ Changelog:
 - v3 (2026-10-07): rewritten in the short format: 6 large stages (UI before eval, complex scenarios deferred to S5), modules with input/output/check, stage-level detail moved to open points; no cassettes — agent tests are live; eval keeps tool-call JSON + final result + mutation check. Layout `src/catalog_agent/` (runtime) + `dev/` (dev-only); domain rules drafted per stage.
 - v3.1 (2026-10-07): user ✅ extra packages installed: python-multipart, rapidfuzz, pytest-timeout (dev). Later packages are requested by @Planner per stage.
 - v3.2 (2026-10-07): flat `src/` layout without the `catalog_agent` package level (D-026); planned tree added to `manuals/architecture.md`.
+- v3.3 (2026-10-10, user ✅): after S2 — no compromise / nearest match / relaxation in MVP (D-027); S3 and S4 run in parallel on a pinned S2 agent baseline (D-028, amends D-018 order); provider facts: qwen default on the dev host, eval may run from Colab with notebooks under `dev/eval/` (D-029); S0–S2 open points closed; risks R1/R5 updated, R6–R7 added.
 
 ## 1. Goal
 
-A chat agent that turns a Russian free-text request ("видюха 5070 от Palit", "SSD на терабайт") into a validated catalog query and returns real products, asking for clarification when the request is underspecified and offering the nearest match when nothing fits (tz.md "Концепция").
+A chat agent that turns a Russian free-text request ("видюха 5070 от Palit", "SSD на терабайт") into a validated catalog query and returns real products, asking for clarification when the request is underspecified or nothing fits (tz.md "Концепция"; the nearest-match offer of the spec is not in MVP, D-027).
 
 - **MVP:** 5 categories (`gpu`, `cpu`, `motherboard`, `ram`, `storage`) from one price list; simple exact and incomplete requests; web chat; eval on real queries.
-- **Later (S5 and beyond):** task/tag scenario ("для локальных LLM"), compound numeric filters, compatibility ("материнка под Ryzen 5 7600 с 4 слотами"), more categories (config only), local LLM (llama-cpp), Postgres.
+- **Later (S5 and beyond):** task/tag scenario ("для локальных LLM"), compound numeric filters, compatibility ("материнка под Ryzen 5 7600 с 4 слотами"), more categories (config only), local LLM (llama-cpp), Postgres. Nearest match / relaxation — only on a new user decision (D-027).
 - **Out:** scrapers/parsers (the user collects data himself), full PC build, cart, auth, price tiers.
 
 ## 2. Spec clarifications
@@ -32,7 +33,8 @@ A chat agent that turns a Russian free-text request ("видюха 5070 от Pal
 | `ask_user` | final reply with status `clarify` and buttons from the catalog | D-006 |
 | EAV values | `product_attributes` also stores a numeric value and a unit | D-004 |
 | DB | SQLite now; Postgres = change `DATABASE_URL` | D-004 |
-| LLM provider/model | only via `config/llm/`; one default model per provider; real API, no stubs | D-013, D-015, D-023 |
+| LLM provider/model | only via `config/llm/`; one default model per provider; real API, no stubs; dev-host default `qwen/qwen-plus` | D-013, D-015, D-023, D-029 |
+| Nearest match when nothing fits (tz.md "Концепция") | spec change: not in MVP; empty → `clarify(empty)` "change filters", too many → `clarify(too_many)` | D-027 |
 | Attribute list | defined at S0 planning from common shop filters, checked on our data | D-019 |
 | Facts missing from names | filled by LLM-assisted lookup if the rows are few; MVP accuracy not critical | D-020 |
 | Brand / vendor | a regular filter attribute | D-021 |
@@ -49,8 +51,8 @@ Every stage ends with automated tests that prove its module works on real data, 
 | S0 | Catalog data: price list → CSV → attributes → DB → taxonomy | catalog_prep, extract, db, taxonomy | 5 categories in DB with attributes; taxonomy built; filters reach every product | pytest: row counts CSV = price-list sections = DB; golden rows per category; "every product is reachable by ≥ 1 filter value"; coverage report |
 | S1 | Query tools without LLM | executor | tools return correct counts, products, options, statuses on the S0 DB | pytest on the real DB: each operator, each status|
 | S2 | Agent on simple exact/incomplete requests | llm, agent | agent picks category + filters for simple requests, asks when underspecified, never invents products | live pytest on 15–20 simple queries; trace review; product ids ⊂ DB |
-| S3 | Web chat for people | api, web | chat with clarify buttons, product cards, compromise block, trace panel | TestClient tests + manual check of the S2 queries in the browser |
-| S4 | Eval on real queries | eval | frozen dataset v1, runner, baseline report | mutation check: randomly altered gold labels/predictions make the scorer fail; baseline pass rate recorded |
+| S3 | Web chat for people (parallel with S4) | api, web | chat renders every `agent_reply` status: clarify buttons, product cards, trace panel | TestClient tests per status + manual check of the S2 queries in the browser |
+| S4 | Eval on real queries (parallel with S3) | eval | frozen dataset v1, runner (calls the agent directly, no UI), baseline report on the pinned S2 agent | mutation check: randomly altered gold labels/predictions make the scorer fail; baseline pass rate recorded with the agent snapshot id |
 | S5 | Complex scenarios + tuning | taxonomy, executor, agent, eval | task tags, compound numeric filters, compatibility via catalog lookup | eval pass rate ≥ 80 % on holdout; no regression on S4 items |
 
 ## 4. Modules
@@ -96,10 +98,10 @@ Layout (D-024, D-026): `src/` = runtime modules as top-level packages (goes into
 | taxonomy runtime, executor | `src/catalog/` | `backend-python/*` (+ `catalog-data.mdc`) |
 | llm, agent | `src/llm/`, `src/agent/`, `config/llm/`, `data/traces/` | `llm-wrapper-design.md`; domain rule `agent-runtime.mdc` — drafted by @Planner at S2 |
 | api, web | `src/api/`, `src/web/{templates,static}/` | `frontend-jinja2/*` |
-| eval | `dev/eval/`, `data/eval/` | domain rule `eval-data.mdc` — drafted by @Planner at S4 |
+| eval | `dev/eval/` (incl. Colab notebooks/launcher, D-029), `data/eval/` | domain rule `eval-data.mdc` — drafted by @Planner at S4 |
 | all | `src/core/`, `tests/{unit,integration,live,web}/`, `scripts/dev/` | `backend-python/*`, `tooling-python-uv.md` |
 
-Domain rules without a template are drafted by @Planner in the stage that needs them and applied after the stage is approved (D-025). Optional folders: `alembic/` only. Not used: `models/`, `notebooks/`, `deploy/`, root `static/`, `pptx-presentation`. Bootstrap rewrites `paths-access.mdc` and template-based rules; leftovers of earlier projects (wine, OCR, owner_eval, `/work/lct_vine_final`) are removed.
+Domain rules without a template are drafted by @Planner in the stage that needs them and applied after the stage is approved (D-025). Optional folders: `alembic/` only. Not used: `models/`, root `notebooks/` (eval notebooks live under `dev/eval/`, D-029), `deploy/`, root `static/`, `pptx-presentation`. Bootstrap rewrites `paths-access.mdc` and template-based rules; leftovers of earlier projects (wine, OCR, owner_eval, `/work/lct_vine_final`) are removed.
 
 ## 7. Decisions log
 
@@ -120,7 +122,7 @@ Domain rules without a template are drafted by @Planner in the stage that needs 
 - D-015 (10-07): provider/model only in `config/llm/`; one default per provider.
 - D-016 (10-07): dependency installs need permission `all` on this host.
 - D-017 (10-07): whole-build / review / upgrade requests → `out_of_scope` in MVP.
-- D-018 (10-07): stages S0 data → S1 tools → S2 agent → S3 UI → S4 eval → S5 complex scenarios; task tags, compound filters, compatibility deferred to S5. Rejected: 9 small stages; eval before UI.
+- D-018 (10-07): stages S0 data → S1 tools → S2 agent → S3 UI → S4 eval → S5 complex scenarios; task tags, compound filters, compatibility deferred to S5. Rejected: 9 small stages; eval before UI. Order amended by D-028 (S3 ∥ S4).
 - D-019 (10-07): attribute set chosen at S0 planning from common shop filters (web research) and checked on our data. MVP goal: the scheme works, not completeness.
 - D-020 (10-07): attributes missing from names may be filled with LLM help if such rows are few; origin is recorded.
 - D-021 (10-07): brand/vendor is a filter attribute.
@@ -129,20 +131,23 @@ Domain rules without a template are drafted by @Planner in the stage that needs 
 - D-024 (10-07): runtime code in one package `src/catalog_agent/`; development-only code (catalog build, eval) in `dev/`, which imports from `src` but is never imported by it and is not shipped in Docker. Rejected: flat `src/{module}` with dev code mixed in.
 - D-026 (10-07): no package wrapper — runtime modules sit directly in `src/` (`src/core`, `src/db`, …) and are imported as top-level packages with `src` on the path; `dev/` keeps its role from D-024. Supersedes the `src/catalog_agent/` part of D-024. Rejected: extra nesting `src/catalog_agent/`.
 - D-025 (10-07): domain rules without a template are drafted by @Planner at the stage that needs them; bootstrap drafts only `paths-access`, `tooling` and template-based rules.
+- D-027 (10-10): MVP has no compromise / nearest match / filter relaxation. Empty result → `clarify(empty)` asking to change filters; too many → `clarify(too_many)`; status `compromise` removed from `agent_reply`. Why: user decision in S1 (no relaxation) and S2 (no compromise) — predictable answers, no substituted products. Rejected: nearest-match block from tz.md, automatic relaxation order. Changes the spec (§ 2) and the S3 row.
+- D-028 (10-10): S3 (UI) and S4 (eval) run in parallel after S2. Amends the order part of D-018 (the "eval before UI" rejection no longer holds); D-018 stays for history. Why: disjoint folders (S3: `src/api`, `src/web`, `tests/web`; S4: `dev/eval`, `data/eval`), the eval runner calls the agent in-process (`handle_turn`), and no S4 step needs the UI — gold review goes through review sheets in `data/eval/work/`, not the browser. Baseline rule: the S4 baseline is measured on a pinned agent snapshot = S2 state (commit `0d471d0` "stage 2 complete" + prompt versions + `config/agent.yaml` + `config/llm/` + taxonomy hash, recorded in the run report). S3 does not change agent behaviour or the `agent_reply` shape; any change under `src/agent`, `src/llm`, `src/catalog`, prompts, `config/agent.yaml`, `config/llm/` or the catalog data during S3/S4 → new snapshot id and a re-run of the baseline, both results kept. Rejected: strict S3 → S4 (blocks eval on a UI it does not use); eval through the HTTP API.
+- D-029 (10-10): provider facts after S2. The dev host is region-blocked for openai / nvidia / gemini; task configs default to `qwen` / `qwen-plus` (config change only, D-015 holds). Production target: European server. S4 model comparison may run from Google Colab via a thin launcher/notebook under `dev/eval/` (dev-only, keys from Colab secrets, results exported to `data/eval/results/` format); every candidate model passes the S2 live pack before the full eval. Rejected: root `notebooks/` folder. Input: `agent_docs/drafts/tickets/s4_eval_in_colab_and_llm_choice.md`.
 
 ## 8. Risks and open points
 
 Risks:
-- R1 Network from Cursor agents may be blocked (installs needed `all`); code-level API calls are expected to work — if not, decide when it happens.
+- R1 Network from Cursor agents may be blocked (installs needed `all`). Confirmed in S2: the dev host is region-blocked for openai / nvidia / gemini; only qwen works (D-029).
 - R2 Names lack some facts (cores of new Intel CPUs, GPU TDP) → LLM-assisted fill, lower accuracy accepted for MVP.
 - R3 Real forum queries are mostly whole builds → few usable single-part items; derived and synthetic items needed.
 - R4 Small holdout → noisy pass rate; repeat runs.
-- R5 Provider default models may be renamed → verified at S2.
+- R5 Provider default models may be renamed → seen in S2 (gemini default id stale); recheck from a non-blocked host.
+- R6 qwen runs on a free quota → a large eval may exhaust it; budget repeats or run from Colab with another provider.
+- R7 Parallel S3/S4: an agent change made for the UI silently shifts the eval baseline → snapshot rule of D-028.
 
 Open points for @Planner:
-- S0: attribute list per category (web research of shop filters + check on data); CSV columns; extraction rule format; coverage/golden thresholds; which gaps get LLM fill; DB schema details; taxonomy JSON shape; reachability test definition.
-- S1: tool set and signatures (`search`, `get_options`, `get_products`, `find_nearest`); statuses and thresholds; relaxation order; name/brand token match.
-- S2: provider defaults to verify; prompt and few-shot; state operations; the 15–20 simple test queries and their pass rule; trace fields.
-- S3: session handling; which trace details to show.
-- S4: dataset format (turns, gold tool-call JSON, expected result image), labeling workflow (LLM pre-label + human review), dev/holdout split, metrics and pass rule, mutation operators, repeat count.
+- S0–S2: closed (see `plans/stage_0..2.md`); S1 dropped `find_nearest` and relaxation (D-027).
+- S3: session handling; which trace details to show; clarify-button payload reaches `handle_turn` as plain user text (keeps the agent input and the S4 baseline unchanged) or as a structured choice (then agent change → D-028 re-baseline); stale `compromise` / relax-order wording in `system_design.md` (api+web output, taxonomy input) and in `contracts/taxonomy.md`, `contracts/db_schema.md`.
+- S4: dataset format (turns, gold tool-call JSON fitting the dual agent: classifier disposition/category + search calls + `finish`, expected result image), labeling workflow (LLM pre-label + human review via sheets), dev/holdout split, metrics and pass rule, mutation operators, repeat count; agent snapshot id in reports (D-028); Colab launcher path and tracked/outputs-stripped policy as a `Project folders` row; provider shortlist and quota budget (D-029, ticket).
 - S5: tag rules, compound filters, compatibility via catalog lookup, holdout target confirmation.

@@ -8,3 +8,5 @@
 2026-10-07 MASTERPLAN_APPROVED v3.2 — user request: flat src/ layout (D-026); planned tree in manuals/architecture.md; rule drafts with new paths in agent_docs/drafts/cursor_rules/ (to be copied by the user).
 2026-10-07 NOTE — agent_docs/plans/architecture.md renamed to system_design.md (user request; avoids confusion with manuals/architecture.md). No content change.
 2026-10-07 BOOTSTRAP_DRAFTED (update) — flat src/ layout + project tree rule copied into .cursor/ and verified; drafts moved to .trash/cursor_rules_2026-10-07_v2.
+2026-10-10 MASTERPLAN_DRAFT v3.3 — after S2: D-027 no compromise/nearest/relaxation in MVP (S3 row, goal, spec row); D-028 S3 ∥ S4 on a pinned S2 agent snapshot, re-baseline rule (amends D-018 order); D-029 qwen default on dev host, Colab eval launcher under dev/eval/; S0–S2 open points closed; R1/R5 updated, R6–R7 added. Waiting for user ✅.
+2026-10-10 MASTERPLAN_APPROVED v3.3 — user ✅; S2 baseline snapshot = commit 0d471d0 (D-028). Next: @Planner S3 and S4 in parallel; S3 Planner cleans compromise/relax-order leftovers in system_design.md, contracts/taxonomy.md, contracts/db_schema.md.

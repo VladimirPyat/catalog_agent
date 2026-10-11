@@ -1,10 +1,11 @@
 # Contract: agent_reply
 
-Status: REFINED in stage S2 (2026-10-10). Awaiting implementation + TEST_PASS → STABLE.
+Status: REFINED in stage S2 (2026-10-10); S3 note 2026-10-11 (options shape + UI mapping). Awaiting broad STABLE after S3 consumes it unchanged.
 Changelog:
 - Architect v3 draft: results | clarify | compromise | out_of_scope.
 - S2 (2026-10-10): frozen dialog — statuses for gates + classifier + search; template messages; no compromise; finish protocol; state in code; error public after retries.
 - S2 BUG-001 (2026-10-10): agent-layer search observation flags `too_many` / `within_limit` (code-owned from `max_results`); `get_products_forbidden` guard; re-classify when a refine turn has `applied == {}` or no search. See § Search observation (agent layer).
+- S3 Phase A (2026-10-11): document real `options` shape (= `get_options` facets); UI maps facets → plain user text (no agent change); show-as-is still deferred.
 
 - Purpose: the single shape the agent returns to the UI (S3), live tests, and later eval (S4).
 - Producer: `src/agent/` orchestrator. Consumers: api/web (S3), `tests/live/`, eval runner (S4).
@@ -20,7 +21,7 @@ Changelog:
   "category": "<slug or null>",
   "applied": {},
   "count": null,
-  "options": [{"label": "", "value": "", "count": 0}],
+  "options": [],
   "products": [{"id": 0}],
   "state": {},
   "trace_id": "<string>"
@@ -29,10 +30,21 @@ Changelog:
 
 Rules:
 - `message` is always a **template** chosen by code from `status` (+ `reason`). The LLM does not author user-facing prose in S2.
-- `products` = executor ids only (enriched to cards in S3). Never model-invented.
+- `products` = executor ids only (enriched to cards in S3 via catalog tickets). Never model-invented.
 - `applied` / `count` / `category` filled when a search ran (incl. empty/too_many); required in logs/API for empty searches.
-- `options` from `get_options` / taxonomy for clarify; else `[]`.
-- `compromise` is **not** a public status in S2 (nearest-match dropped).
+- `options` for `clarify` (especially `too_many`) are the **`get_options` facet list** (see below), not flat `{label,value,count}` rows. Else `[]`.
+- `compromise` is **not** a public status (nearest-match dropped, D-027).
+
+### `options` shape (actual, from executor)
+
+Same as `get_options` in `tools_api`:
+
+```json
+[{"key": "brand", "label": "Производитель", "type": "enum", "unit": null,
+  "values": [{"value": "Palit", "count": 12}], "range": null}]
+```
+
+S3 UI maps each `values[]` entry to a form submit whose `text` is plain Russian, e.g. `"{label}: {value}"`, then calls `handle_turn` with that string (D-028: no structured choice in the agent).
 
 ### Status table
 
@@ -122,4 +134,5 @@ Refine: stay in search if the model extracts ≥1 filter for current category; *
 
 - Exact template strings (Russian) polish in manuals / code map.
 - Optional classifier flag for abuse after gate (secondary).
-- S3: button payloads for clarify options; Show-as-is deferred.
+- Show-as-is on `too_many` — deferred (needs agent change → D-028 re-baseline); not S3.
+- Flat OptionItem in `models.py` is unused for public `options` dicts — cleanup later if desired (non-behaviour).

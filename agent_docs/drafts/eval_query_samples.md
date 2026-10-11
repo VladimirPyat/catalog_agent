@@ -325,3 +325,34 @@ Note: upgrade choice (CPU vs GPU) with fully listed existing config and a hard b
 - Features worth noting for the target catalog (mid-2020s RU retailer): prices in RUB with "к"/"т.р." shorthand, "2к" = 1440p, "ДДР4/ддр5", "райзон", «видюха», typos in model names (GeForse, Elisium), mixed Latin/Cyrillic part names, users' DNS configurator links (`dns-shop.ru/conf/…`).
 - Dates: most truly recent items are Oct 2025 – Jun 2026; Habr/Overclockers-3/Pikabu-1/DNS-4 are older fall-backs.
 - Before any larger collection, check each site's robots.txt and terms (not done here), keep rate low, and strip nicknames.
+
+---
+
+## S4 research (2026-10-11, @Planner, WebSearch only)
+
+### Gap in the samples above
+
+Of the 22 samples, ~17 are whole builds, build reviews, upgrades or beginner questions → useful only for `multiclass_unsupported` / `out_of_scope` cases. Single-part requests that our agent can actually search: overclockers-2 (motherboard for Ryzen 5 5600XT + DDR4, ≤ 13k), dns-4 (GT 1030), vk-2 (DDR4 RAM focus), dns-1 (pick among RTX 5070 boards). Missing: short spec-style search queries, price-capped single-part queries, refine dialogues.
+
+### Russian single-part leads (titles / snippets)
+
+| id | URL | Date | Text (verbatim / trimmed) | Maps to |
+|---|---|---|---|---|
+| cyber-mb-1 | https://www.cyberforum.ru/config-game-pc/thread3158094.html | 2024-03-07 | «Посоветуйте плату на b650 под 7600 райзен» | motherboard: chipset B650, socket AM5 |
+| aisearch-mb-1 | https://aisearch.ru/shared/answer/kakuyu-materinskuyu-platu-do-15000-rublei-vybrat-dlya-ryzen-57600x_3798066_pubcache | ? | «Какую материнскую плату до 15000 рублей выбрать для ryzen 5.7600x, ддр5» | motherboard: AM5, DDR5, price ≤ 15000 (typo «5.7600x» kept) |
+| ocl-ram-1 | https://forums.overclockers.ru/viewtopic.php?p=12530538 | ? | thread «Выбор оперативной памяти DDR-4» (kits 2x8 / 2x16, 3200 CL16) | ram: DDR4, 3200, modules 2 |
+| dtf-ram-1 | https://dtf.ru/ask/1719043-operativnaya-pamyat-4h8-ili-2h16-resheno | ? | «Оперативная память 4х8 или 2х16» (expand to 32 GB, 3200 MHz) | ram: capacity 32, modules 2, DDR4 |
+| cyber-ram-1 | https://www.cyberforum.ru/memory/thread3010924.html | 2022-07-30 | «Какую к оставшейся рабочей докупить память… DDR4-3200 16384MB (Kit of 2x8192)» | ram: DDR4 3200 kit 2x8 |
+| ocl-gpu-1 | https://overclockers.ru/blog/Zystax/amp/261058/ | 2026 | «Какую видеокарту выбрать… когда GeForce RTX 5060 стоит уже 40000 рублей» | gpu: price ≤ 40000, RTX 5060 vs RX 9060 XT (RX 9060 XT absent in our catalog → empty case) |
+| reddit-am5-1 | https://www.reddit.com/r/RuPC/comments/1vffaw9/ | 2026 | «Сборка на АМ5 в 2026» (B650M, DDR5-6000 32 ГБ) | multiclass; fragments → ram DDR5 32 GB |
+
+### Open datasets (phrasing patterns, not imported)
+
+| Dataset | Licence | What it gives us |
+|---|---|---|
+| Amazon Shopping Queries (ESCI), https://github.com/amazon-science/esci-data | Apache-2.0 | real short shopping queries (EN/ES/JA) incl. electronics: spec-style queries ("rtx 3060 12gb", "ddr4 16gb 3200") → translate to Russian spec queries |
+| WebShop, https://github.com/princeton-nlp/webshop | MIT | crowd instructions "attribute + price lower than X" → price-capped filter queries |
+| ShoppingBench, https://github.com/kejunxiao/ShoppingBench | see repo | tool-calling shopping agent tasks with budget constraints → multi-constraint patterns |
+| Russian e-commerce queries | — | no open hardware-query dataset found: fkrasnov2/SBE is a model (no data), WB query base is paid, Ozon collector is a scraper — not used |
+
+Parquet files of ESCI are large; not downloaded (would need user ✅). Patterns are adapted by hand; Russian slang («видюха», «мать», «оператива», «ссдшник», «райзен») checked by the user at review.

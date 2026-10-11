@@ -1,0 +1,44 @@
+---
+description: Domain rules for the eval dataset, SQL oracle, Colab harness, and scoring (S4)
+globs:
+  - dev/eval/**
+  - dev/colab_eval/**
+  - data/eval/**
+  - agent_docs/drafts/eval_dataset*.csv
+  - tests/**/test_eval*.py
+alwaysApply: false
+---
+
+# EVAL DATA (S4)
+
+**Role:** @Coder / @Tester / @Planner when working on eval dataset, oracle, runner, or Colab package.
+
+**Context:** Contract `agent_docs/contracts/eval_dataset.md`. Plan `agent_docs/plans/stage_4.md`. Agent baseline D-028 — do not change agent behaviour to improve scores. Lookups ticket `s4_product_lookup` may be deferred; harness-local idmap under `dev/eval/` is temporary.
+
+## Dataset
+
+1. Frozen sets live in `data/eval/dataset/v<N>/` (tracked). Drafts and review sheets stay in `agent_docs/drafts/` or `data/eval/work/` (ignored).
+2. One CSV row = one user turn. Gold SKUs come from the SQL oracle over catalog CSV (`source_id` TEXT, keep leading zeros) — never typed by hand.
+3. Before freeze: `validate` must prove executor(filters) == SQL set. Failures are label bugs, not scorer bugs.
+4. Do not invent categories, operators, or attributes outside the taxonomy. Complex scenarios (tags, compatibility, name search) wait for S5.
+
+## Oracle and scoring
+
+1. SQL oracle is independent of EAV: in-memory tables from `data/catalog_ready/<slug>.csv`.
+2. Score **tool** (status, classifier, canonical filters, get_products) and **retrieval** (SKU set) separately; list disagreements for humans.
+3. Mutation check is mandatory: altered gold/predictions must fail the matching check.
+4. Agent never sees ids; harness maps ids → SKU / product lines after the turn.
+
+## Colab
+
+1. Package under `dev/colab_eval/`: notebook tracked; generated `catalog_agent/` ignored. User copies to `MyDrive/catalog_agent`.
+2. Bundle the **real** runtime modules (`src/{core,db,catalog,llm,agent}`) — no simplified agent re-implementation.
+3. Minimal installs only (what Colab lacks among sqlalchemy/openai/pydantic/pyyaml/rapidfuzz/pydantic-settings). No uv sync of the full project; no fastapi/alembic/openpyxl/linters unless a Colab cell truly needs them.
+4. Keys from Colab secrets only (`OPENAI_API_KEY`, `NVIDIA_API_KEY`, `GEMINI_API_KEY`). Never print keys. Results under `results/<provider>/<model>/<version>/` — append-only, no overwrite of prior attempts.
+5. Modules that run in Colab must not import `dev.catalog_build`, `alembic`, `openpyxl`, `fastapi`, or `pytest`.
+
+## Constraints
+
+1. Do not edit agent prompts or `config/agent.yaml` to chase eval scores without a new snapshot id (D-028).
+2. Do not put API keys in notebooks, YAML, traces, or result CSVs.
+3. Human UI eval (colleagues via S3) is a follow-up, not part of the frozen v1 gate.
