@@ -1,0 +1,22 @@
+<div class="clarify" aria-label="Уточнения">
+  <p class="clarify__lead">
+    Добавьте уточнения в поле выше (можно несколько), затем Отправить.
+    <noscript> Без JavaScript кнопки ниже неактивны — введите уточнение в поле сообщения.</noscript>
+  </p>
+  <div class="clarify__facets" data-clarify-compose>
+    {% for facet in clarify_facets %}
+      <details class="clarify__facet">
+        <summary class="clarify__facet-summary">{{ facet.label }}</summary>
+        <div class="clarify__buttons">
+          {% for choice in facet.choices %}
+            <button
+              type="button"
+              class="btn btn--clarify"
+              data-append="{{ choice.text }}"
+            >{{ choice.label }}</button>
+          {% endfor %}
+        </div>
+      </details>
+    {% endfor %}
+  </div>
+</div>

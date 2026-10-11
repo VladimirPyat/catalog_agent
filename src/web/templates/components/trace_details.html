@@ -1,0 +1,44 @@
+{# Expects: traces_by_id dict, message with trace_id.
+   Use .get() — summary may omit optional keys; StrictUndefined forbids bare attr. #}
+{% set trace = traces_by_id.get(message.trace_id) if traces_by_id is defined and traces_by_id else none %}
+{% if trace %}
+<details class="trace">
+  <summary>Трассировка {{ message.trace_id[:8] }}…</summary>
+  <dl class="trace__dl">
+    <dt>status</dt><dd>{{ trace.get('status') }}</dd>
+    {% if trace.get('reason') %}
+      <dt>reason</dt><dd>{{ trace.get('reason') }}</dd>
+    {% endif %}
+    {% if trace.get('category') %}
+      <dt>category</dt><dd>{{ trace.get('category') }}</dd>
+    {% endif %}
+    {% if trace.get('count') is not none %}
+      <dt>count</dt><dd>{{ trace.get('count') }}</dd>
+    {% endif %}
+    {% if trace.get('applied') %}
+      <dt>applied</dt><dd><code>{{ trace.get('applied') }}</code></dd>
+    {% endif %}
+    {% set usage = trace.get('usage') %}
+    {% if usage %}
+      <dt>usage</dt>
+      <dd>
+        in={{ usage.get('input_tokens') if usage is mapping else usage.input_tokens }}
+        out={{ usage.get('output_tokens') if usage is mapping else usage.output_tokens }}
+        ms={{ usage.get('latency_ms') if usage is mapping else usage.latency_ms }}
+      </dd>
+    {% endif %}
+  </dl>
+  {% set tool_events = trace.get('tool_events') %}
+  {% if tool_events %}
+    <ol class="trace__tools">
+      {% for ev in tool_events %}
+        <li>
+          <strong>{{ ev.get('name') if ev is mapping else ev.name }}</strong>
+          <code>{{ ev.get('arguments') if ev is mapping else ev.arguments }}</code>
+          → <code>{{ ev.get('result') if ev is mapping else ev.result }}</code>
+        </li>
+      {% endfor %}
+    </ol>
+  {% endif %}
+</details>
+{% endif %}

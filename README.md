@@ -14,6 +14,7 @@ MVP: 5 категорий (видеокарты, процессоры, мате�
 - [Архитектура](manuals/architecture.md)
 - [Настройка](manuals/configuration_guide.md)
 - [Быстрый старт](manuals/quickstart.md)
+- [Ручное тестирование](manuals/manual_testing.md)
 
 ## Стек
 

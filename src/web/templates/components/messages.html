@@ -1,0 +1,46 @@
+<div class="messages" aria-live="polite">
+  {% if not messages %}
+    <p class="messages__empty">Опишите, какую комплектующую ищете — например видеокарту или процессор.</p>
+  {% endif %}
+
+  {% for message in messages %}
+    <article class="msg msg--{{ message.role }}{% if message.status %} msg--status-{{ message.status }}{% endif %}">
+      <header class="msg__head">
+        {% if message.role == "user" %}
+          <span class="msg__role">Вы</span>
+        {% else %}
+          <span class="msg__role">Ассистент</span>
+          {% if message.status %}
+            <span class="msg__status">{{ message.status }}{% if message.reason %} / {{ message.reason }}{% endif %}</span>
+          {% endif %}
+        {% endif %}
+      </header>
+
+      <div class="msg__body">{{ message.text }}</div>
+
+      {% if message.role == "assistant" %}
+        {% if message.status == "results" %}
+          {% include "components/product_cards.html" %}
+        {% elif message.status == "clarify" %}
+          {# buttons rendered once below the thread for the latest clarify #}
+        {% elif message.status == "bad_input" %}
+          <p class="msg__note">Пустой или непригодный ввод.</p>
+        {% elif message.status == "abuse_suspect" %}
+          <p class="msg__note">Запрос отклонён политикой безопасности.</p>
+        {% elif message.status == "out_of_scope" %}
+          <p class="msg__note">Запрос вне выбора комплектующих.</p>
+        {% elif message.status == "category_unsupported" %}
+          <p class="msg__note">Категория пока не поддерживается.</p>
+        {% elif message.status == "multiclass_unsupported" %}
+          <p class="msg__note">Сборка из нескольких категорий пока недоступна.</p>
+        {% elif message.status == "error" %}
+          <p class="msg__note">Временная ошибка сервиса. Попробуйте ещё раз или очистите диалог.</p>
+        {% endif %}
+
+        {% if show_trace_panel and message.trace_id %}
+          {% include "components/trace_details.html" %}
+        {% endif %}
+      {% endif %}
+    </article>
+  {% endfor %}
+</div>

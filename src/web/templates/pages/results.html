@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Результаты — каталог комплектующих{% endblock %}
+
+{% block content %}
+<section class="results-page" aria-label="Таблица результатов">
+  <p class="results-page__back"><a href="{{ url_for('chat_get') }}">← К чату</a></p>
+
+  {% if missing %}
+    <h1 class="results-page__title">Результаты недоступны</h1>
+    <p class="results-page__empty">Снимок истёк или не найден. Вернитесь в чат и повторите поиск.</p>
+  {% else %}
+    <h1 class="results-page__title">Результаты{% if category %} — {{ category }}{% endif %}</h1>
+    <p class="results-page__meta">
+      Всего по выборке: {{ total_count }}
+      {% if shown_total and shown_total < total_count %}
+        (в снимке {{ shown_total }})
+      {% endif %}
+    </p>
+
+    {% if rows %}
+      <div class="results-table-wrap">
+        <table class="results-table">
+          <thead>
+            <tr>
+              <th scope="col">id</th>
+              <th scope="col">Название</th>
+              <th scope="col">Цена</th>
+              <th scope="col">Наличие</th>
+              <th scope="col">Код</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+              <tr>
+                <td>{{ row.id }}</td>
+                <td>{{ row.name }}</td>
+                <td>{% if row.price_display %}{{ row.price_display }}{% else %}—{% endif %}</td>
+                <td>{{ row.availability or "—" }}</td>
+                <td>{{ row.model_code or "—" }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% if page_count > 1 %}
+        <nav class="results-pager" aria-label="Страницы">
+          {% if page > 1 %}
+            <a class="btn btn--secondary" href="{{ url_for('results_table', token=token) }}?page={{ page - 1 }}">Назад</a>
+          {% endif %}
+          <span class="results-pager__status">стр. {{ page }} из {{ page_count }}</span>
+          {% if page < page_count %}
+            <a class="btn btn--secondary" href="{{ url_for('results_table', token=token) }}?page={{ page + 1 }}">Вперёд</a>
+          {% endif %}
+        </nav>
+      {% endif %}
+    {% else %}
+      <p class="results-page__empty">В снимке нет строк.</p>
+    {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

@@ -16,8 +16,8 @@ catalog_agent/
 │   ├── catalog/              # таксономия, валидатор, поиск, lookup по id, карточки UI
 │   ├── llm/                  # клиент провайдеров LLM, промпты (prompts/)
 │   ├── agent/                # цикл агента, состояние диалога, ответ, трассировка
-│   ├── api/                  # FastAPI: /v1/chat, /health
-│   └── web/                  # templates/, static/ (Jinja2 + CSS + vanilla JS)
+│   ├── api/                  # FastAPI: ChatService, HTML-чат, /v1/chat, /health, traces
+│   └── web/                  # templates/ (base, pages, components), static/css
 │
 ├── dev/                      # только для разработки (не идёт в Docker)
 │   ├── catalog_build/        # прайс → CSV → атрибуты → импорт в БД → taxonomy.json
@@ -26,6 +26,7 @@ catalog_agent/
 ├── config/
 │   ├── agent.yaml            # режим агента и пороги (max_results, max_ids, …)
 │   ├── cards.yaml            # проекция полей карточки товара для UI
+│   ├── web.yaml              # TTL сессий чата, история, панель трассировки, таблица результатов, host/port
 │   ├── categories/           # конфиги категорий: атрибуты, правила разбора, пороги
 │   ├── llm/                  # провайдеры и задачи LLM (без ключей)
 │   └── price_lists/          # профили прайс-листов (только для разработки)
@@ -101,12 +102,28 @@ catalog_agent/
 
 ### API и веб-чат
 
+`src/api/` — канал-независимый `ChatService` поверх `handle_turn`: ключ сессии `(channel, conversation_id)`, канал веб — `"web"`. Состояние агента (`SessionState`) и видимая история сообщений живут в памяти процесса (`MemorySessionStore`) с TTL и обрезкой по `config/web.yaml`. На пару сессий — одна блокировка (ожидание до ~120 с, иначе HTTP 503).
+
+HTTP (без авторизации, по умолчанию `127.0.0.1:8080`):
+
+- `GET /` — HTML-страница чата (история, подсказки, форма); cookie `conversation_id` (HttpOnly, SameSite=Lax);
+- `POST /` — поле формы `text` → один ход → **PRG 303** на `GET /`;
+- `POST /v1/chat` — JSON `{"text"}` (cookie или заголовок `X-Conversation-Id`) → `{reply, cards, messages, hints}` (`reply` содержит `trace_id`, без полного тела трассировки);
+- `POST /v1/session/reset` и HTML `POST /session/reset` — сброс сессии и новая cookie;
+- `GET /v1/hints` — категории и упрощённые фильтры для текущей сессии;
+- `GET /v1/traces/{trace_id}` — сводка строки JSONL из `data/traces/` (сегодня/вчера);
+- `GET /health` — `{"status":"ok"}`.
+
+Уточнения (`clarify`): кнопки фасетов — `type="button"`; клик (ES-модуль `static/js/clarify_compose.js`) дописывает фразу `{label}: {value}` в textarea. Агент вызывается только по Submit формы. Фасеты показываются, только если последний ответ ассистента — `clarify`. Над формой — строка статуса выборки (count + label категории + `price_range` из БД) и чипы `applied` из `SessionState`. Карточки в ленте обрезаются до `AgentConfig.max_results`; снимок `GET /results/{token}` строится повторным `find_product_ids` (лимит `results_snapshot_max_rows` в `web.yaml`) + карточки, с пагинацией по `results_table_page_size`. Карточки через `catalog.cards.cards_by_ids`; если модуль или БД недоступны — soft-fail: `cards=[]`, в HTML показывается id и «карточка недоступна».
+
+`src/web/` — Jinja2-шаблоны, CSS и лёгкий progressive-enhancement JS (без запросов к БД из шаблонов): статусы ответа агента рендерятся явно; панель трассировки — `<details>` при `show_trace_panel: true`. Запуск локально — `scripts/dev/run.sh`.
+
 ### Оценка качества (только разработка)
 
 ## Потоки данных
 
 Сборка каталога (разработка): прайс-лист `docs/*.xlsx` → `prep` → `extract` → `data/catalog_ready/<slug>.csv` → `import` → `data/db/catalog.db` → `taxonomy` → `data/taxonomy/taxonomy.json` + `taxonomy.sha256`.
 
-Работа приложения: БД → `refresh_filters` (при старте и после импорта) → агент (`handle_turn`: gate → classify/search) → схемы `tool_schemas` / `run_tool` → `validate_filters` → запрос к БД → шаблонный `AgentReply` + JSONL в `data/traces/`.
+Работа приложения: БД → `refresh_filters` (при старте) → `ChatService` / агент (`handle_turn`: gate → classify/search) → схемы `tool_schemas` / `run_tool` → `validate_filters` → запрос к БД → шаблонный `AgentReply` + JSONL в `data/traces/` → обогащение карточек → HTML или JSON ответ.
 
 ## Границы и ограничения

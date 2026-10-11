@@ -1,0 +1,55 @@
+{# Expects: message dict with cards / products / count / results_token #}
+{% set cards = message.cards %}
+{% set products = message.products %}
+{% set shown = cards|length if cards else products|length %}
+
+{% if cards %}
+  <ul class="cards">
+    {% for card in cards %}
+      <li class="card">
+        <div class="card__name">{{ card.name or ("Товар #" ~ card.id) }}</div>
+        {% if card.price_display %}
+          <div class="card__price">{{ card.price_display }}</div>
+        {% endif %}
+        <div class="card__meta">
+          {% if card.availability is defined and card.availability %}
+            <span class="card__avail">{{ card.availability }}</span>
+          {% endif %}
+          {% if card.model_code is defined and card.model_code %}
+            <span class="card__model">{{ card.model_code }}</span>
+          {% endif %}
+        </div>
+        <div class="card__id">id {{ card.id }}</div>
+        {% if card.attributes %}
+          <ul class="card__attrs">
+            {% for key, value in card.attributes.items() %}
+              <li>{{ key }}: {{ value }}</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+{% elif products %}
+  <ul class="cards cards--placeholders">
+    {% for p in products %}
+      <li class="card card--unavailable">
+        <div class="card__name">Товар #{{ p.id }}</div>
+        <div class="card__meta">карточка недоступна</div>
+      </li>
+    {% endfor %}
+  </ul>
+{% endif %}
+
+{% if message.count is not none and shown and shown < message.count %}
+  <p class="cards__truncation">
+    показано {{ shown }} из {{ message.count }}
+    {% if message.results_token %}
+      · <a href="{{ url_for('results_table', token=message.results_token) }}">Открыть все {{ message.count }} в таблице</a>
+    {% endif %}
+  </p>
+{% elif message.results_token and message.count is not none %}
+  <p class="cards__truncation">
+    <a href="{{ url_for('results_table', token=message.results_token) }}">Открыть все {{ message.count }} в таблице</a>
+  </p>
+{% endif %}

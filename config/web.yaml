@@ -1,0 +1,10 @@
+session_ttl_seconds: 7200
+max_history_messages: 50
+show_trace_panel: true
+host: "127.0.0.1"
+port: 8080
+results_table_min_count: 5
+results_snapshot_ttl_seconds: 7200
+results_snapshot_max_entries: 64
+results_table_page_size: 20
+results_snapshot_max_rows: 500

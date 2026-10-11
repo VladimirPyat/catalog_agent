@@ -1,0 +1,34 @@
+<div class="hints">
+  <h2 class="hints__title">Категории</h2>
+  {% if hints.categories %}
+    <ul class="hints__list">
+      {% for cat in hints.categories %}
+        <li>
+          <span class="hints__label">{{ cat.label }}</span>
+          <span class="hints__meta">{{ cat.slug }} · {{ cat.product_count }}</span>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="hints__empty">Категории недоступны.</p>
+  {% endif %}
+
+  <h2 class="hints__title">Фильтры</h2>
+  {% if hints.filters %}
+    <ul class="hints__filters">
+      {% for facet in hints.filters %}
+        {# facet is a plain dict — never use .values (dict.values method). #}
+        <li class="hints__facet">
+          <div class="hints__facet-label">{{ facet.get('label') or facet.get('key') }}</div>
+          <ul class="hints__values">
+            {% for item in facet.get('values') or [] %}
+              <li>{{ item.get('value') }}{% if item.get('count') %} ({{ item.get('count') }}){% endif %}</li>
+            {% endfor %}
+          </ul>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="hints__empty">Фильтры появятся после выбора категории.</p>
+  {% endif %}
+</div>

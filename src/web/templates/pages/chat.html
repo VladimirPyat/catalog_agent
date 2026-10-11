@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Чат — каталог комплектующих{% endblock %}
+
+{% block header_actions %}
+  {% include "components/new_dialog.html" %}
+{% endblock %}
+
+{% block content %}
+{% if banner %}
+  <div class="banner" role="status">{{ banner }}</div>
+{% endif %}
+
+<div class="chat-layout">
+  <section class="chat-main" aria-label="Диалог">
+    <div class="chat-controls">
+      {% if selection_status %}
+        <p class="selection-status" role="status">{{ selection_status }}</p>
+      {% endif %}
+
+      {% if applied_filters %}
+        <div class="applied-filters" aria-label="Уже учтено">
+          <span class="applied-filters__lead">Уже учтено:</span>
+          <ul class="applied-filters__list">
+            {% for item in applied_filters %}
+              <li class="applied-filters__chip">
+                <span class="applied-filters__label">{{ item.label }}</span>
+                <span class="applied-filters__value">{{ item.value }}</span>
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% elif selection_status %}
+        <p class="applied-filters applied-filters--empty">фильтры пока не заданы</p>
+      {% endif %}
+
+      <form class="chat-form" method="post" action="{{ url_for('chat_post') }}">
+        <label class="chat-form__label" for="chat-text">Сообщение</label>
+        <textarea
+          id="chat-text"
+          class="chat-form__input"
+          name="text"
+          rows="3"
+          required
+          placeholder="Например: видеокарта до 40000"
+        ></textarea>
+        <button class="chat-form__submit" type="submit">Отправить</button>
+      </form>
+      <div class="chat-controls__clear">
+        {% include "components/new_dialog.html" %}
+      </div>
+
+      {% if clarify_facets %}
+        {% include "components/clarify_buttons.html" %}
+      {% endif %}
+    </div>
+
+    {% include "components/messages.html" %}
+  </section>
+
+  <aside class="chat-sidebar" aria-label="Подсказки">
+    {% include "components/hints.html" %}
+  </aside>
+</div>
+{% endblock %}
