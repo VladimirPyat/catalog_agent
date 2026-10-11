@@ -79,15 +79,14 @@ def test_get_products_forbidden_on_too_many(traces: Path, monkeypatch: pytest.Mo
 
 
 def test_refine_without_sf_reclassifies(traces: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """[S2-ORCH/BUG-001/Q09] Seeded cpu+clarify_used; no SF → re-classify to gpu."""
+    """[S2-ORCH/BUG-001/Q09] Seeded cpu+clarify_used; classify→gpu then search."""
     stub = StubCatalog()
     stub.queue("search_with_filters", search_found("gpu", 7, {"brand": {"$eq": "Palit"}}))
     stub.queue("get_products", products_found("gpu", [1, 2, 3, 4, 5, 6, 7], {"brand": {"$eq": "Palit"}}))
+    # Refine path classifies first; category switch clears clarify_used before search.
     classify = FakeLLMClient(turns=[classify_turn("ok", "gpu")])
-    # Search finishes without SF — stale session would otherwise deliver cpu results.
     search = FakeLLMClient(
         turns=[
-            tool_turn(("finish", finish_args(outcome="results"))),
             tool_turn(
                 ("search_with_filters", {"category": "gpu", "filters": {"brand": {"$eq": "Palit"}}}),
                 ("get_products", {"category": "gpu", "filters": {"brand": {"$eq": "Palit"}}, "limit": 20}),
@@ -109,6 +108,77 @@ def test_refine_without_sf_reclassifies(traces: Path, monkeypatch: pytest.Monkey
     assert reply.status == "results"
     assert reply.category == "gpu"
     assert reply.count == 7
+
+
+def test_category_switch_resets_too_many_budget(
+    traces: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """[S3-TICKET/category-switch] cpu+clarify_used → motherboard too_many can clarify again."""
+    applied_mb = {"socket": {"$eq": "AM4"}}
+    stub = StubCatalog()
+    stub.queue("search_with_filters", search_found("motherboard", 47, applied_mb))
+    stub.queue("get_options", options_ok("motherboard", applied_mb))
+    classify = FakeLLMClient(turns=[classify_turn("ok", "motherboard")])
+    search = FakeLLMClient(
+        turns=[
+            tool_turn(
+                ("search_with_filters", {"category": "motherboard", "filters": applied_mb}),
+                ("finish", finish_args(outcome="clarify", clarify_reason="too_many")),
+            ),
+        ]
+    )
+    cfg = AgentConfig(mode="dual", max_results=10, max_ids=20, step_cap=6, json_retries=2)
+    rt = make_runtime(classify=classify, search=search, traces_dir=traces, config=cfg)
+    session = SessionState(
+        phase="search",
+        category="cpu",
+        clarify_used=True,
+        applied={"brand": {"$eq": "Intel"}},
+        count=47,
+    )
+    with stub_run_tool(monkeypatch, stub):
+        reply = handle_turn("материнка AM4", session, rt)
+    assert reply.status == "clarify"
+    assert reply.reason == "too_many"
+    assert reply.category == "motherboard"
+    assert reply.count == 47
+    assert reply.products == []
+    assert session.clarify_used is True  # fresh too_many on the new category
+
+
+def test_same_category_refine_keeps_too_many_budget(
+    traces: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """[S3-TICKET/category-switch] Same-category refine after too_many still force-delivers."""
+    applied = {"brand": {"$eq": "Intel"}, "price": {"$lte": 20000}}
+    stub = StubCatalog()
+    stub.queue("search_with_filters", search_found("cpu", 18, applied))
+    stub.queue("get_products", products_found("cpu", list(range(1, 19)), applied))
+    classify = FakeLLMClient(turns=[classify_turn("ok", "cpu")])
+    search = FakeLLMClient(
+        turns=[
+            tool_turn(
+                ("search_with_filters", {"category": "cpu", "filters": applied}),
+                ("get_products", {"category": "cpu", "filters": applied, "limit": 20}),
+                ("finish", finish_args(outcome="results")),
+            ),
+        ]
+    )
+    cfg = AgentConfig(mode="dual", max_results=10, max_ids=20, step_cap=6, json_retries=2)
+    rt = make_runtime(classify=classify, search=search, traces_dir=traces, config=cfg)
+    session = SessionState(
+        phase="search",
+        category="cpu",
+        clarify_used=True,
+        applied={"brand": {"$eq": "Intel"}},
+        count=47,
+    )
+    with stub_run_tool(monkeypatch, stub):
+        reply = handle_turn("только Core i5 и до 20000", session, rt)
+    assert reply.status == "results"
+    assert reply.category == "cpu"
+    assert reply.count == 18
+    assert len(reply.products) == 18
 
 
 def test_q13_step_cap_too_many(traces: Path, monkeypatch: pytest.MonkeyPatch) -> None:

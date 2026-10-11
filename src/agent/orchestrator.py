@@ -224,6 +224,21 @@ def _reset_for_reclassify(state: SessionState) -> None:
     state.applied = {}
 
 
+def _normalize_refine_classifier(
+    result: ClassifierResult,
+    prior_category: str | None,
+    taxonomy: Any,
+) -> ClassifierResult:
+    """Filter-only follow-ups often come back as out_of_scope — keep prior category."""
+    if (
+        result.disposition == "out_of_scope"
+        and prior_category
+        and taxonomy.category(prior_category) is not None
+    ):
+        return ClassifierResult(disposition="ok", category=prior_category)
+    return result
+
+
 @dataclass
 class AgentRuntime:
     """Зависимости хода: инструменты каталога, клиенты LLM, конфиг."""
@@ -353,6 +368,38 @@ def _run_dual(
     refining = state.phase == "search" and bool(state.category)
     if refining:
         prior_category = state.category
+        assert prior_category is not None
+        # Classify first so a product-type switch clears the too_many budget
+        # (clarify_used) instead of force-delivering under the old category.
+        raw, _turn = _classify(text, ctx, cats, add_usage, prior_category=prior_category)
+        result = _normalize_refine_classifier(raw, prior_category, ctx.tool_ctx.taxonomy)
+        trace["classifier"] = result.model_dump()
+        slug = result.category
+        if result.disposition == "ok" and slug and slug != prior_category:
+            _reset_for_reclassify(state)
+            return _after_classifier(
+                result,
+                text,
+                state,
+                ctx,
+                categories_label,
+                trace,
+                add_usage,
+                finish_reply,
+                prior_category=prior_category,
+            )
+        if result.disposition != "ok":
+            return _after_classifier(
+                result,
+                text,
+                state,
+                ctx,
+                categories_label,
+                trace,
+                add_usage,
+                finish_reply,
+                prior_category=prior_category,
+            )
         finish = _run_search_loop(text, state, ctx, trace, add_usage)
         need_reclassify = state.applied == {} or not _trace_called(trace, SEARCH_WITH_FILTERS)
         if need_reclassify:
@@ -445,16 +492,9 @@ def _after_classifier(
     *,
     prior_category: str | None = None,
 ) -> AgentReply:
+    result = _normalize_refine_classifier(result, prior_category, ctx.tool_ctx.taxonomy)
     disposition = result.disposition
     slug = result.category
-    # Mid-dialog refine: model often marks filter-only follow-ups as out_of_scope.
-    if (
-        disposition == "out_of_scope"
-        and prior_category
-        and ctx.tool_ctx.taxonomy.category(prior_category) is not None
-    ):
-        disposition = "ok"
-        slug = prior_category
 
     if disposition == "ok":
         if not slug or ctx.tool_ctx.taxonomy.category(slug) is None:
@@ -730,6 +770,40 @@ def _run_single(
     prior_category: str | None = None
     if state.phase == "search" and state.category:
         prior_category = state.category
+        # Prefer finish_classify / structured classify before search so a
+        # category switch resets clarify_used (same rule as dual mode).
+        clf = _await_finish_classify(messages, ctx, trace, add_usage, client)
+        if clf is None:
+            raw, _turn = _classify(text, ctx, cats, add_usage, prior_category=prior_category)
+            clf = raw
+        clf = _normalize_refine_classifier(clf, prior_category, ctx.tool_ctx.taxonomy)
+        trace["classifier"] = clf.model_dump()
+        slug = clf.category
+        if clf.disposition == "ok" and slug and slug != prior_category:
+            _reset_for_reclassify(state)
+            if ctx.tool_ctx.taxonomy.category(slug) is None:
+                return finish_reply(
+                    "category_unsupported",
+                    message=render_message("category_unsupported", categories=categories_label),
+                )
+            state.category = slug
+            state.phase = "search"
+            state.applied = {}
+            state.count = None
+            state.ids = []
+            state.options = []
+            state.clarify_used = False
+            finish = _run_search_loop(
+                text, state, ctx, trace, add_usage, client=client, prior_messages=messages
+            )
+            return _deliver(state, ctx, finish, finish_reply)
+        if clf.disposition != "ok":
+            state.phase = "classify"
+            state.category = None
+            return finish_reply(
+                clf.disposition,
+                message=render_message(clf.disposition, categories=categories_label),
+            )
         finish = _run_search_loop(
             text, state, ctx, trace, add_usage, client=client, prior_messages=messages
         )
@@ -753,15 +827,9 @@ def _run_single(
             finish_reply,
             prior_category=prior_category,
         )
+    clf = _normalize_refine_classifier(clf, prior_category, ctx.tool_ctx.taxonomy)
     disposition = clf.disposition
     slug = clf.category
-    if (
-        disposition == "out_of_scope"
-        and prior_category
-        and ctx.tool_ctx.taxonomy.category(prior_category) is not None
-    ):
-        disposition = "ok"
-        slug = prior_category
     if disposition != "ok":
         state.phase = "classify"
         state.category = None
