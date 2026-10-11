@@ -1,6 +1,6 @@
 # Ticket: catalog product cards (`cards_by_ids` + config)
 
-Status: DRAFT (2026-10-11, @Planner) — launch after or with `s4_product_lookup.md` on user ✅. Origin: S3 answers Q4/Q5.
+Status: TEST_PASS (2026-10-11, @Tester) — `cards_by_ids` + `config/cards.yaml` verified; see `agent_docs/reports/test_3_cards.md`. Origin: S3 answers Q4/Q5.
 Consumer: S3 web UI / `ChatService` enrichment. Depends on: `products_by_ids` from `s4_product_lookup.md`.
 Run mode: sandbox is enough (offline, no network, no new dependencies).
 

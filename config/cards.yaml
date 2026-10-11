@@ -1,0 +1,8 @@
+# Product card projection for UI (not used by agent tools / eval lookup).
+# Global defaults; per-category overrides optional.
+defaults:
+  fields: [name, price, availability, model_code]
+  attribute_keys: []          # empty = no attributes on card
+categories:
+  gpu:
+    attribute_keys: []        # e.g. [brand, gpu_model] later

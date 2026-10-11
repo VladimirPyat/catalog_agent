@@ -32,6 +32,16 @@
 
 Смысл сценариев для людей — в `manuals/agent_scenarios.md`; менять пороги здесь, когда нужно подкрутить поведение без правки кода.
 
+## Карточки товаров (`config/cards.yaml`)
+
+Какие поля полной строки товара (`products_by_ids`) попадают в карточку UI (`cards_by_ids`). Агент и eval этот файл не читают.
+
+- `defaults.fields` — ключи верхнего уровня кроме `id` (он всегда есть): обычно `name`, `price`, `availability`, `model_code`. Чтобы показать SKU магазина, добавьте `source_id` в список.
+- `defaults.attribute_keys` — какие ключи из `attributes` копировать в карточку; пустой список → `attributes: {}` (для MVP достаточно полного `name`).
+- `categories.<slug>` — необязательные переопределения `fields` / `attribute_keys` для категории (например позже `gpu.attribute_keys: [brand, gpu_model]`).
+
+Править, когда UI должен показать отдельные атрибуты или скрыть/добавить колонку без смены кода.
+
 ## Провайдеры и модели LLM (`config/llm/`)
 
 - `providers.yaml` — реестр: `base_url`, `default_model`, `api_key_env` на провайдера (`openai`, `nvidia`, `gemini`, `qwen`). Ключи только в `.env` / окружении (имена как в `.env.example`).
