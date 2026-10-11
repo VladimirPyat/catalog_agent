@@ -32,6 +32,12 @@ Tools already constrain keys, ops, and values. Summary of available filters:
 - Two numbers → `$gte` / `$lte` range.
 - Multi-value `$in` when the user lists several acceptable values.
 
+## Refine turns (current filters)
+
+If the user message starts with `Current filters: {...}`, these are the filters from the previous turn:
+- Keep them in `search_with_filters`; change only what the user changes (same key → replace the value); add new keys.
+- Drop a filter only when the user explicitly removes it («любой бренд», «без ограничения по цене», «убери …»).
+
 ## Policy hints (code still decides the public status)
 
 - If observation has `too_many: true` → optional `get_options`, then **`finish` with `outcome=clarify`, `clarify_reason=too_many`** — never `get_products`.

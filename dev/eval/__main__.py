@@ -134,6 +134,11 @@ def _cmd_score(args: argparse.Namespace) -> int:
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
+    from core.settings import load_provider_keys_from_dotenv
+
+    # Same as list-models / API startup: local .env keys without exporting secrets in the shell.
+    if not args.fake and args.provider != "fake":
+        load_provider_keys_from_dotenv()
     tax_hash = args.taxonomy_sha256
     if args.manifest:
         manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
@@ -152,6 +157,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         snapshot_id=args.snapshot_id,
         fake=args.fake or args.provider == "fake",
         score_after=not args.no_score,
+        inter_case_delay=args.inter_case_delay,
     )
     print(
         f"run: done={stats.done} skipped={stats.skipped} errors={stats.errors} "
@@ -161,6 +167,9 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
 
 def _cmd_probe(args: argparse.Namespace) -> int:
+    from core.settings import load_provider_keys_from_dotenv
+
+    load_provider_keys_from_dotenv()
     providers = [p.strip() for p in args.providers.split(",") if p.strip()] or list(EVAL_PROVIDERS)
     results = probe_many(providers)
     print(format_probe_table(results))
@@ -297,6 +306,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--snapshot-id", default="")
     p.add_argument("--fake", action="store_true")
     p.add_argument("--no-score", action="store_true")
+    p.add_argument(
+        "--inter-case-delay",
+        type=float,
+        default=0.0,
+        help="Seconds to sleep before each non-skipped case (free-tier pacing)",
+    )
     p.set_defaults(func=_cmd_run)
 
     p = sub.add_parser("probe", help="Probe LLM providers (needs keys + network)")

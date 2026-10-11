@@ -1,11 +1,12 @@
 # Contract: agent_reply
 
-Status: REFINED in stage S2 (2026-10-10); S3 note 2026-10-11 (options shape + UI mapping). Awaiting broad STABLE after S3 consumes it unchanged.
+Status: REFINED in stage S2 (2026-10-10); S3 note 2026-10-11 (options shape + UI mapping); CR-001 fix_005 (2026-10-11). Awaiting broad STABLE after S3 consumes it unchanged.
 Changelog:
 - Architect v3 draft: results | clarify | compromise | out_of_scope.
 - S2 (2026-10-10): frozen dialog — statuses for gates + classifier + search; template messages; no compromise; finish protocol; state in code; error public after retries.
 - S2 BUG-001 (2026-10-10): agent-layer search observation flags `too_many` / `within_limit` (code-owned from `max_results`); `get_products_forbidden` guard; re-classify when a refine turn has `applied == {}` or no search. See § Search observation (agent layer).
 - S3 Phase A (2026-10-11): document real `options` shape (= `get_options` facets); UI maps facets → plain user text (no agent change); show-as-is still deferred.
+- CR-001 / fix_005 (2026-10-11): error paths reset search memory; trace write failure → public `error`; full vs public product ids (results snapshot).
 
 - Purpose: the single shape the agent returns to the UI (S3), live tests, and later eval (S4).
 - Producer: `src/agent/` orchestrator. Consumers: api/web (S3), `tests/live/`, eval runner (S4).
@@ -111,29 +112,41 @@ Session fields (minimum):
 | `category` | slug or null |
 | `filters` / last `applied` | from executor |
 | `count` | last search count |
-| `ids` | last `get_products` ids (if fetched) |
+| `ids` | ordered product ids for the current search (see § Full vs public ids) |
 | `clarify_used` | too_many clarify already done |
 | `mode` | `dual` \| `single` from config |
 | `history` | compact turn refs (optional for S2) |
 
 Refine: stay in search if the model extracts ≥1 filter for current category; **zero** filters → re-run classifier on the same user text. "Zero filters" is detected by code: the refine turn produced `applied == {}` or did not call `search_with_filters` at all. No separate reset button. New query after delivered results → classify again.
 
+### Full vs public ids (CR-001 / fix_005)
+
+On a **results** deliver path the code owns the product-id fetch (after LLM `get_products` and/or `_ensure_products`):
+
+1. Fetch the **full ordered** id list with `availability_order` from agent config and `limit = min(count, results_snapshot_max_rows)` (`results_snapshot_max_rows` from `config/web.yaml`, threaded into `AgentRuntime` / tool context — not a second soft re-query in the API layer).
+2. LLM-visible `get_products` schema stays capped at `max_ids` (`config/agent.yaml`). After a successful LLM `get_products` or ensure, **expand/replace** in-memory `SessionState.ids` with that full ordered list once.
+3. Public `AgentReply.products` = first `max_ids` of that list (chat UI may further cap cards to `max_results`).
+4. **Compact public `AgentReply.state`:** do **not** dump the full id list into every HTTP JSON `reply.state`. Expose at most the public slice under `ids` (≤ `max_ids`), or omit long id lists. ChatService **persists the in-memory `SessionState`** mutated by `handle_turn` (full `ids`), and must not rebuild session memory solely from a compact `reply.state` that dropped them.
+5. HTML results table builds rows from the **stored full ids** (enrich only) — **no** `find_product_ids` re-query and **no** silent truncated fallback. If the full-id fetch fails → public `status=error` for the turn.
+
 ## Errors
 
 - Transport retries: `config/llm` / client (`llm_engine`).
 - After exhaustion → `status=error`.
 - Catalog `invalid` tool results are observations for the model, not public `error`.
+- On public `error` paths (`StructuredParseError` exhaustion and unexpected turn failures that still map to `error`): call `_reset_for_reclassify` (clear category / applied / count / ids / options / clarify_used; phase `classify`) **before** `finish_reply("error")`, so `AgentReply.state` does not advertise stale search memory.
+- If `write_trace` fails with `OSError`: the turn is a public `status=error` (after memory reset as above). Do **not** return a successful non-error reply that advertises a `trace_id` with no JSONL line on disk.
 
 ## Success check
 
 - Product ids ⊂ DB whenever `products` non-empty.
-- Every user turn has one JSONL trace line (`trace_id`).
+- Every **successful** user turn (any status other than the error-from-trace-write case) has one JSONL trace line for its `trace_id`. Trace write failure → `error`, no successful audit claim.
 - Status/reason match `manuals/agent_scenarios.md` for the frozen cases.
 - No `compromise`; no LLM-authored `message` in S2.
+- Public `error` replies do not carry leftover search fields in `state`.
 
 ## Open points
 
 - Exact template strings (Russian) polish in manuals / code map.
 - Optional classifier flag for abuse after gate (secondary).
 - Show-as-is on `too_many` — deferred (needs agent change → D-028 re-baseline); not S3.
-- Flat OptionItem in `models.py` is unused for public `options` dicts — cleanup later if desired (non-behaviour).

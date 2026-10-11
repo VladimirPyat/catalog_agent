@@ -520,6 +520,14 @@ def _after_classifier(
     return finish_reply(disposition, message=render_message(disposition, categories=categories_label))
 
 
+def _with_current_filters(state: SessionState, text: str) -> str:
+    """Refine in the same category: show the previous turn's `applied` before the new message."""
+    if not state.applied:
+        return text
+    current = json.dumps(state.applied, ensure_ascii=False)
+    return f"Current filters: {current}\nUser message:\n{text}"
+
+
 def _run_search_loop(
     text: str,
     state: SessionState,
@@ -541,14 +549,19 @@ def _run_search_loop(
     if prior_messages is None:
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": system},
-            {"role": "user", "content": text},
+            {"role": "user", "content": _with_current_filters(state, text)},
         ]
     else:
         messages = [
             *prior_messages,
             {
                 "role": "user",
-                "content": f"Category locked to {state.category!r}. Continue search for: {text}",
+                "content": (
+                    f"Category locked to {state.category!r}. Continue search.\n"
+                    + _with_current_filters(state, text)
+                    if state.applied
+                    else f"Category locked to {state.category!r}. Continue search for: {text}"
+                ),
             },
         ]
     tools = [

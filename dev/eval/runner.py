@@ -155,11 +155,13 @@ def run(
     snapshot_id: str | None = None,
     fake: bool = False,
     score_after: bool = True,
+    inter_case_delay: float = 0.0,
 ) -> RunStats:
     """Прогон кейсов с resume; при `fake=True` — LabelPlayback без сети.
 
     `mode` overrides `config/agent.yaml` (`dual` | `single`) for A/B runs; results
     land in separate folders so resume does not mix modes.
+    `inter_case_delay` — пауза (сек) перед каждым не-skipped кейсом (free-tier / quota).
     """
     rows = load_dataset(dataset_path)
     cases = group_cases(rows)
@@ -207,6 +209,9 @@ def run(
         if is_case_done(prev):
             stats.skipped += 1
             continue
+
+        if inter_case_delay > 0:
+            time.sleep(inter_case_delay)
 
         attempt = next_attempt(existing, case_id)
         started = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")

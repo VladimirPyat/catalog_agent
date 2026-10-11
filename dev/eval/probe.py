@@ -128,6 +128,28 @@ def format_model_lists(
         blocks.append("")
     return "\n".join(blocks).rstrip() + "\n"
 
+def _bare_model_id(model_id: str) -> str:
+    # Gemini's OpenAI-compatible /models returns ids as "models/<name>"; chat expects "<name>".
+    return model_id.removeprefix("models/")
+
+
+def pick_model(available_ids: list[str], candidates: list[str]) -> str | None:
+    """Первый кандидат, присутствующий в `/models` (сравнение без префикса `models/`)."""
+    bare = {_bare_model_id(mid) for mid in available_ids}
+    for cand in candidates:
+        if _bare_model_id(cand) in bare:
+            return _bare_model_id(cand)
+    return None
+
+
+def pick_models_by_tier(
+    available_ids: list[str],
+    tiers: dict[str, list[str]],
+) -> dict[str, str | None]:
+    """`{tier: model|None}` по спискам кандидатов (например `big` / `small`)."""
+    return {tier: pick_model(available_ids, cands) for tier, cands in tiers.items()}
+
+
 def probe_provider(provider: str, *, model: str | None = None) -> ProbeResult:
     """Один провайдер: /models + минимальный chat с tool."""
     try:

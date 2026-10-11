@@ -31,3 +31,24 @@ S3 TEST_PASS (chat page + ChatService stable). Prefer completing `s3_app_logging
 ## Note for @Architect
 
 If this becomes a formal stage, add a masterplan row (e.g. S3.1) and open points; until then this ticket is the SSOT.
+
+---
+
+## Addendum — CR-001 deferred security (2026-10-11)
+
+Origin: `agent_docs/reports/code_review_001.md` **IMP-7**, **NICE-4**. Not in fix_005 coder packs.
+
+### IMP-7 — Traces / results tokens are bearer secrets
+
+- `GET /v1/traces/{trace_id}` and `GET /results/{token}` are unauthenticated; knowledge of the id/token is enough.
+- Results store currently ignores stored `conversation_id` on read.
+- Before exposing beyond loopback: require **cookie/session match** (or other auth) for traces and results; reject cross-conversation reads.
+- Document in manuals that `trace_id` and results `token` are **bearer secrets** (do not log in public channels).
+
+### NICE-4 — Cookie hardening beyond localhost
+
+- Set `Secure` on `conversation_id` when serving over HTTPS.
+- Consider CSRF protection for form `POST /` when the app is reachable beyond loopback.
+- Keep IP daily quota (already in this ticket’s in-scope list).
+
+Local MVP on `127.0.0.1` may ship without these until this ticket is implemented.

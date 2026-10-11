@@ -15,6 +15,8 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict
 from rapidfuzz import fuzz, process, utils
 
+from catalog.equivalents import equivalent_numbers
+
 AttrType = Literal["enum", "num", "str", "bool"]
 OpName = Literal["$eq", "$in", "$gte", "$lte"]
 ErrorReason = Literal["unknown_category", "unknown_key", "bad_op", "bad_type", "unknown_value"]
@@ -210,7 +212,7 @@ def suggest_keys(cat: TaxCategory, query: Any) -> list[str]:
     return keys
 
 
-def _check_key(attr: TaxAttribute, ops: Any) -> tuple[dict[str, Any], list[FilterError]]:
+def _check_key(category: str, attr: TaxAttribute, ops: Any) -> tuple[dict[str, Any], list[FilterError]]:
     valid_ops: list[str] = list(attr.ops)
     allowed_values = [v.value for v in attr.values]
     open_range = attr.type == "num" and not attr.values
@@ -251,7 +253,13 @@ def _check_key(attr: TaxAttribute, ops: Any) -> tuple[dict[str, Any], list[Filte
                 bad_allowed = [NON_NEGATIVE] if open_range and exc.reason == "bad_type" else allowed_values
                 fail(exc.reason, bad_allowed, suggest)
                 continue
-            if attr.type == "num" and op in ("$eq", "$in") and not _num_in_values(attr, float(canon)):
+            if (
+                attr.type == "num"
+                and op in ("$eq", "$in")
+                and not any(
+                    _num_in_values(attr, n) for n in equivalent_numbers(category, attr.key, float(canon))
+                )
+            ):
                 fail("unknown_value", allowed_values, suggest_values(attr, item))
                 continue
             if open_range and op in ("$gte", "$lte") and float(canon) < 0:
@@ -292,7 +300,7 @@ def validate_filters(tax: Taxonomy, category: Any, filters: Any) -> FilterValida
                 )
             )
             continue
-        out, key_errors = _check_key(attr, ops)
+        out, key_errors = _check_key(cat.slug, attr, ops)
         errors.extend(key_errors)
         if not key_errors:
             normalized[key] = out

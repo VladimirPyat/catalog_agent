@@ -23,6 +23,7 @@ from catalog_testlib import (
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
+from catalog.equivalents import equivalent_numbers
 from catalog.query import count_products, find_products
 from catalog.taxonomy import Taxonomy, load_taxonomy, validate_filters
 from dev.catalog_build.importer import run_import
@@ -63,7 +64,12 @@ def test_counts_sorting_and_range(tax: Taxonomy, session: Session, slug: str) ->
         for item in attr.values:
             check = validate_filters(tax, slug, {attr.key: {"$eq": item.value}})
             assert check.ok and check.filters is not None, check.errors
-            assert count_products(session, slug, check.filters) == item.count, (attr.key, item.value)
+            expected = item.count
+            if attr.type == "num":
+                # [S4-TICKET/capacity-tolerance] `$eq` also matches listed equivalent sizes.
+                same = set(equivalent_numbers(slug, attr.key, float(item.value)))
+                expected = sum(v.count for v in attr.values if float(v.value) in same)
+            assert count_products(session, slug, check.filters) == expected, (attr.key, item.value)
         if attr.type == "num":
             nums = [float(v.value) for v in attr.values]
             assert nums == sorted(nums)

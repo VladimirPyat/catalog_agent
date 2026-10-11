@@ -18,6 +18,8 @@ If `ok`, call `finish_classify` with `{"disposition":"ok","category":"<slug>"}` 
 Same rules as the search agent: always `search_with_filters` first; orient by observation flags `too_many` / `within_limit` (do not compare counts yourself); `get_products` only when `within_limit` is true; when `too_many` is true call `finish` with clarify — **never** `get_products`.
 Never invent product ids. Never author a user-facing message.
 
+Refine turns: if a message contains `Current filters: {...}`, keep those filters in `search_with_filters`; change only what the user changes (same key → replace the value); add new keys; drop a filter only when the user explicitly removes it («любой бренд», «без ограничения по цене», «убери …»).
+
 ## Few-shot
 
 - `fpu i5 12400` → classify `cpu`, then search.

@@ -1,6 +1,8 @@
 # Ticket: motherboard `integrated_graphics` (or video-out) attribute
 
-Status: DRAFT (2026-10-11) — catalog config + extract + taxonomy. Origin: S4 dataset review (user asked for MB scenarios with integrated GPU).
+Status: WONTFIX (2026-10-11, user decision after re-check). Re-check of `data/catalog_ready/motherboard.csv` (202 rows): 197 list video outputs (HDMI/DP/VGA/DVI), 0 mention integrated graphics explicitly. The 5 without listed outputs are X299 / X99 (HEDT CPUs have no iGPU anyway) and 3 × Z890 with Thunderbolt USB-C (carries video). A filter that is true for almost every board is useless; integrated graphics is a CPU property and is already covered by `cpu.integrated_graphics` (reliable: 40 true / 22 false, F/KF and AM4 non-G correctly false). No motherboard attribute added.
+
+Original status: DRAFT (2026-10-11) — catalog config + extract + taxonomy. Origin: S4 dataset review (user asked for MB scenarios with integrated GPU).
 Consumer: `dev/catalog_build` extract → `data/catalog_ready/motherboard.csv` → taxonomy; agent filters; S4 eval cases.
 Run mode: offline extract on existing price-list CSV; no new deps.
 

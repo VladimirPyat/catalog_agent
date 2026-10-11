@@ -1,8 +1,9 @@
 # Contract: llm_engine
 
-Status: REFINED in stage S2 (2026-10-10). Awaiting implementation + TEST_PASS → STABLE.
+Status: REFINED in stage S2 (2026-10-10); CR-001 fix_005 retry policy (2026-10-11). Awaiting broad STABLE after offline retry tests land.
 Changelog:
 - S2 (2026-10-10): created from Architect open point + `llm-wrapper-design.mdc`; thin OpenAI-compatible wrapper; no pydantic-ai.
+- CR-001 / fix_005 (2026-10-11): transport retry classification — 400 may retry; geo/403/401 fail-fast; 429/5xx/conn/timeout retry.
 
 - Purpose: one client interface for chat + tool calls used by the agent (classify / search tasks) and later extract/eval jobs.
 - Producer: `src/llm/`. Consumers: `src/agent/`, optionally `dev/` jobs that already call LLMs.
@@ -24,8 +25,20 @@ Agent thresholds (`max_results`, `mode`, …) live in **`config/agent.yaml`**, n
 
 - `complete(messages, *, tools=None, tool_choice=None, response_format=None) -> AssistantTurn`
 - `AssistantTurn`: content and/or `tool_calls[]`, `usage` {input_tokens, output_tokens, latency_ms}, raw id for tracing.
-- Transport **`retries`** (default 3, overridable per task): transient HTTP/provider errors; log and raise after exhaustion.
+- Transport **`retries`** (default 3, overridable per task): see § Transport retries; log and raise after exhaustion.
 - Structured output: parse into pydantic models supplied by the caller; on validation failure, re-ask the model up to **`json_retries`** from `config/agent.yaml` (default 2) with a short repair hint; then raise / return error to orchestrator → public `error`.
+
+## Transport retries (CR-001 / fix_005)
+
+Classify provider/`APIStatusError` (and equivalents) before sleeping/backoff:
+
+| Class | Examples | Behaviour |
+|---|---|---|
+| Retryable transport | connection errors, timeouts, `429`, `5xx` | retry with existing backoff up to `retries` |
+| Retryable client (locked) | HTTP **`400` Bad Request** | **may retry** (same budget) — sometimes helps with flaky gateways |
+| Fail-fast (non-retryable) | **`401`**, **`403`**, forbidden-region / geo-block style errors, other non-retryable **4xx** (except 400/429 as above) | raise immediately; do not burn the retry budget |
+
+Do not treat “all `APIStatusError`” as transient. Log type/status without response bodies that might echo secrets.
 
 ## Prompts
 

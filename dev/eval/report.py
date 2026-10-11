@@ -340,8 +340,8 @@ def _build_summary(
         f"- run_error count: {run_errors}",
         f"- latency per case (ms): n={lat_stats['n']} mean={lat_stats['mean']} "
         f"p50={lat_stats['p50']} p95={lat_stats['p95']} max={lat_stats['max']}",
-        f"- mean tokens / case: in={_fmt_num(meta['mean_input_tokens'])} "
-        f"out={_fmt_num(meta['mean_output_tokens'])}",
+        f"- mean tokens / case: in={_fmt_num(as_rate('mean_input_tokens'))} "
+        f"out={_fmt_num(as_rate('mean_output_tokens'))}",
         "",
         "## By group",
         "",

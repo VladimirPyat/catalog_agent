@@ -1,19 +1,25 @@
 # Ticket: header link to source price list (HITL / QA)
 
-Status: DRAFT (2026-10-11) — future UI nicety; not part of BUG-003/004 gate.
-Origin: user request after S3 web chat HITL.
+Status: DRAFT (2026-10-11) — **rolled into** `s3_clarify_noscript_and_ui.md` §3 (user ✅ 2026-10-11). Keep this file as the detailed SSOT for the price-list link; schedule/implement with that UI ticket, not as a separate coder pack.
+Origin: user request after S3 web chat HITL; reiterated for CR-001 UI deferrals.
 Consumer: web chat header (`src/web/templates/base.html` / header actions).
 
 ## Why
 
 During manual testing it is useful to open the supplier price list next to the chat and cross-check names, prices, and availability. Today the file lives at `docs/1sm_price.xlsx` (RO for agents; tracked for humans) but the UI has no link.
 
+## Price list URL (user, 2026-10-11)
+
+Google Sheets copy of the price list (use this as the link target):
+
+https://docs.google.com/spreadsheets/d/1h0v1a_UH94fW2rMM3jSgvZ0m-cRvkzXl/edit?usp=drive_link&ouid=100175021468320567916&rtpof=true&sd=true
+
+Put it in `config/web.yaml` as `price_list_url` (not hardcoded in templates). The local `docs/1sm_price.xlsx` stays a fallback for offline work only.
+
 ## Proposal
 
 1. In the chat header (near brand / «Очистить диалог»), add a link such as **«Прайс»** / **«Прайс для проверки»**.
-2. Serve the file safely for local/dev use, e.g.:
-   - `StaticFiles` mount or a dedicated `GET /dev/price-list` that returns `docs/1sm_price.xlsx` with a download `Content-Disposition`, **or**
-   - document that the link points at a configured path / URL from `config/web.yaml` (`price_list_url` or `price_list_path`).
+2. Link target — `price_list_url` from `config/web.yaml` (the Google Sheets URL above). If the key is empty, hide the link. Optional fallback: `GET /dev/price-list` serving `docs/1sm_price.xlsx` with a download `Content-Disposition`.
 3. Open in a new tab (`target="_blank"` + `rel="noopener noreferrer"`) when it is a downloadable/file URL.
 4. Optional: show price-list date from taxonomy / import metadata as a tooltip.
 5. Update `manuals/manual_testing.md` (one line: open price list from header when verifying cards).

@@ -13,6 +13,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, Select, and_, case, exists, func, literal, select
 from sqlalchemy.orm import Session
 
+from catalog.equivalents import equivalent_numbers
 from catalog.taxonomy import TaxAttribute
 from db.orm import Attribute, Category, Product, ProductAttribute
 
@@ -73,6 +74,19 @@ def _op_condition(op: str, value: Any) -> ColumnElement[bool]:
     raise ValueError(f"unsupported op {op!r} for value {value!r}")
 
 
+def _widen(category: str, key: str, op: str, value: Any) -> tuple[str, Any]:
+    """`$eq` / `$in` по числу расширяются равнозначными значениями (`catalog.equivalents`)."""
+    if op not in SCALAR_OPS:
+        return op, value
+    items = value if op == "$in" and isinstance(value, Sequence) and not isinstance(value, str) else [value]
+    if not all(_is_number(v) for v in items):
+        return op, value
+    widened = list(dict.fromkeys(n for v in items for n in equivalent_numbers(category, key, v)))
+    if len(widened) == len(items):
+        return op, value
+    return "$in", widened
+
+
 def _price_condition(op: str, value: Any) -> ColumnElement[bool]:
     bound = Decimal(str(value))
     if op == "$gte":
@@ -91,7 +105,7 @@ def _filtered[*Ts](stmt: Select[*Ts], category: str, filters: Filters) -> Select
         if key == PRICE_KEY:
             stmt = stmt.where(*[_price_condition(op, value) for op, value in ops.items()])
             continue
-        conditions = [_op_condition(op, value) for op, value in ops.items()]
+        conditions = [_op_condition(*_widen(category, key, op, value)) for op, value in ops.items()]
         stmt = stmt.where(
             exists()
             .where(
