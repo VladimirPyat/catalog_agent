@@ -18,6 +18,16 @@ from openai import (
 logger = logging.getLogger(__name__)
 
 _TRANSIENT = (APIConnectionError, APITimeoutError, RateLimitError, APIStatusError)
+_RETRY_STATUS = frozenset({408, 409, 429})
+
+
+def _is_retryable(exc: BaseException) -> bool:
+    """Повторять только сетевые сбои, таймауты, лимиты и 408/409/429/5xx; прочие 4xx — сразу наверх."""
+    if isinstance(exc, APIConnectionError | APITimeoutError | RateLimitError):
+        return True
+    if isinstance(exc, APIStatusError):
+        return exc.status_code in _RETRY_STATUS or exc.status_code >= 500
+    return False
 
 
 @dataclass(frozen=True)
@@ -108,6 +118,15 @@ class OpenAICompatibleClient:
             try:
                 response = self._client.chat.completions.create(**kwargs)
             except _TRANSIENT as exc:
+                if not _is_retryable(exc):
+                    logger.warning(
+                        "llm request rejected attempt=%s/%s type=%s status=%s",
+                        attempt + 1,
+                        attempts,
+                        type(exc).__name__,
+                        getattr(exc, "status_code", None),
+                    )
+                    raise
                 last_exc = exc
                 # Do not put response bodies that might echo secrets into logs.
                 logger.warning(

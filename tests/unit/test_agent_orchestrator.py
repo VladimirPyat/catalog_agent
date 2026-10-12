@@ -79,14 +79,15 @@ def test_get_products_forbidden_on_too_many(traces: Path, monkeypatch: pytest.Mo
 
 
 def test_refine_without_sf_reclassifies(traces: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """[S2-ORCH/BUG-001/Q09] Seeded cpu+clarify_used; classify→gpu then search."""
+    """[S2-ORCH/BUG-001/Q09/fix_007] Seeded cpu+clarify_used; cpu refine finds no filters → classify gpu → search."""
     stub = StubCatalog()
     stub.queue("search_with_filters", search_found("gpu", 7, {"brand": {"$eq": "Palit"}}))
     stub.queue("get_products", products_found("gpu", [1, 2, 3, 4, 5, 6, 7], {"brand": {"$eq": "Palit"}}))
-    # Refine path classifies first; category switch clears clarify_used before search.
     classify = FakeLLMClient(turns=[classify_turn("ok", "gpu")])
     search = FakeLLMClient(
         turns=[
+            # Refine in cpu: no search_with_filters → zero filters → reset + re-classify.
+            tool_turn(("finish", finish_args(outcome="results"))),
             tool_turn(
                 ("search_with_filters", {"category": "gpu", "filters": {"brand": {"$eq": "Palit"}}}),
                 ("get_products", {"category": "gpu", "filters": {"brand": {"$eq": "Palit"}}, "limit": 20}),
@@ -108,12 +109,15 @@ def test_refine_without_sf_reclassifies(traces: Path, monkeypatch: pytest.Monkey
     assert reply.status == "results"
     assert reply.category == "gpu"
     assert reply.count == 7
+    assert len(classify.calls) == 1
+    assert "Follow-up after searching category `cpu`" in classify.calls[0]["messages"][1]["content"]
+    assert search.calls[0]["messages"][1]["content"].startswith("Current filters:")
 
 
 def test_category_switch_resets_too_many_budget(
     traces: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """[S3-TICKET/category-switch] cpu+clarify_used → motherboard too_many can clarify again."""
+    """[S3-TICKET/category-switch/fix_007] cpu+clarify_used → zero cpu filters → motherboard too_many again."""
     applied_mb = {"socket": {"$eq": "AM4"}}
     stub = StubCatalog()
     stub.queue("search_with_filters", search_found("motherboard", 47, applied_mb))
@@ -121,6 +125,7 @@ def test_category_switch_resets_too_many_budget(
     classify = FakeLLMClient(turns=[classify_turn("ok", "motherboard")])
     search = FakeLLMClient(
         turns=[
+            tool_turn(("finish", finish_args(outcome="results"))),
             tool_turn(
                 ("search_with_filters", {"category": "motherboard", "filters": applied_mb}),
                 ("finish", finish_args(outcome="clarify", clarify_reason="too_many")),
@@ -144,17 +149,25 @@ def test_category_switch_resets_too_many_budget(
     assert reply.count == 47
     assert reply.products == []
     assert session.clarify_used is True  # fresh too_many on the new category
+    assert len(classify.calls) == 1
+    assert len(search.calls) == 2
+    assert not any(
+        "Current filters" in str(m.get("content"))
+        for m in search.calls[1]["messages"]
+        if m.get("role") == "user"
+    )
+    assert "brand" not in reply.applied
 
 
 def test_same_category_refine_keeps_too_many_budget(
     traces: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """[S3-TICKET/category-switch] Same-category refine after too_many still force-delivers."""
+    """[S3-TICKET/category-switch/fix_007] Same-category refine after too_many force-delivers, no classifier call."""
     applied = {"brand": {"$eq": "Intel"}, "price": {"$lte": 20000}}
     stub = StubCatalog()
     stub.queue("search_with_filters", search_found("cpu", 18, applied))
     stub.queue("get_products", products_found("cpu", list(range(1, 19)), applied))
-    classify = FakeLLMClient(turns=[classify_turn("ok", "cpu")])
+    classify = FakeLLMClient(turns=[])
     search = FakeLLMClient(
         turns=[
             tool_turn(
@@ -179,6 +192,7 @@ def test_same_category_refine_keeps_too_many_budget(
     assert reply.category == "cpu"
     assert reply.count == 18
     assert len(reply.products) == 18
+    assert classify.calls == []
 
 
 def test_q13_step_cap_too_many(traces: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -100,3 +100,7 @@ If `check.sh` fails only on known Stage 4 `dev/eval/report.py` mypy, document EX
 - IMP-7 / NICE-4 / IMP-8 tickets.
 - Live provider tests.
 - Changing `src/` to force green — report for @Coder.
+
+## Final regression (added 2026-10-12, @Planner)
+
+After Pack C, also run the deferred scope 2 of `s3_clarify_noscript_and_ui.md` on top of fix_006: status line, «Уже учтено» chips (+ cancel «×»), chat card cap, results-table link + pagination, enrich placeholders — `tests/web/` green incl. `[WEB-006-*]`, plus the matching HITL lines in `manuals/manual_testing.md` if the user runs HITL.

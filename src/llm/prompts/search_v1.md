@@ -35,7 +35,8 @@ Tools already constrain keys, ops, and values. Summary of available filters:
 ## Refine turns (current filters)
 
 If the user message starts with `Current filters: {...}`, these are the filters from the previous turn:
-- Keep them in `search_with_filters`; change only what the user changes (same key → replace the value); add new keys.
+- First check the category. If none of the user's constraints fit this category's filters, or the message shows that the locked category does not match the request (the user names another product type, e.g. «материнку» while the category is `cpu`), call `search_with_filters` with `{}` (no filters) then `finish` — the runtime re-classifies. A socket, brand, chipset or other attribute without another product type is a refine of the current category, not a switch.
+- Otherwise keep the current filters in `search_with_filters`; change only what the user changes (same key → replace the value); add new keys.
 - Drop a filter only when the user explicitly removes it («любой бренд», «без ограничения по цене», «убери …»).
 
 ## Policy hints (code still decides the public status)
@@ -43,7 +44,7 @@ If the user message starts with `Current filters: {...}`, these are the filters 
 - If observation has `too_many: true` → optional `get_options`, then **`finish` with `outcome=clarify`, `clarify_reason=too_many`** — never `get_products`.
 - If `status=empty` / no hits → `finish` with `clarify` / `empty` (no `get_products`).
 - If `within_limit: true` → `get_products` then `finish` with `outcome=results`.
-- If the user clearly asks for a **different product type** than the locked category (e.g. GPU slang while category is `cpu`), call `search_with_filters` with `{}` (no filters) then `finish` so the runtime can re-classify. Do not invent filters from another category.
+- If the request does not match the locked category (another product type named, e.g. GPU slang or «материнка» while category is `cpu`), call `search_with_filters` with `{}` (no filters) then `finish` so the runtime can re-classify. Do not map another product's constraints onto this category.
 - Never invent product ids. Never write SQL. Never author a user-facing message.
 
 ## User request

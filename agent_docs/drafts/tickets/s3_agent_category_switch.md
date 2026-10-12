@@ -1,6 +1,6 @@
 # Ticket: reset search budget on category switch
 
-Status: **DONE** (2026-10-11) — fixed as BUG-004 (`agent_docs/reports/bug_004.md`). Backend/agent; **not** S3 web fixer BUG-003. Origin: HITL S3 (item 4).
+Status: **fix_007 TEST_PASS** (2026-10-12, `agent_docs/reports/test_fix_007.md`; offline: switch via zero filters resets `clarify_used`, no filter leak; known risk pinned by `[FIX007-dual-switch-pin]`; HITL + e043/e044/e054 live re-run pending). Was: **REWORK via fix_007** (2026-10-12) — the classify-first refine from commit `a57baa4` contradicts the agreed refine design (no classifier on refine) and is removed by `agent_docs/instructions/fix_007.md`. Kept: `clarify_used` reset on a category switch, now only via zero filters → `_reset_for_reclassify` + re-classify. `e054` gold unchanged; risk: a switch phrase with a filter valid in the old category stays there (e043/e044/e054 in the combined S4 re-run). Was: **DONE** (2026-10-11) — fixed as BUG-004 (`agent_docs/reports/bug_004.md`). Backend/agent; **not** S3 web fixer BUG-003. Origin: HITL S3 (item 4).
 Consumer: agent search loop / session policy. **D-028:** edits under `src/agent/` → new agent snapshot + re-baseline S4 eval.
 
 ### Eval impact (checked 2026-10-11)

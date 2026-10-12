@@ -1,6 +1,6 @@
 # Ticket: tests — Tester review of capacity-tolerance and refine-filter tests
 
-Status: DRAFT (2026-10-11). Origin: tickets `s4_capacity_tb_tolerance` and `s4_agent_refine_current_filters` were implemented by @Coder, who also edited tests owned by @Tester (`paths-access.mdc`).
+Status: TEST_PASS (2026-10-12) — see `agent_docs/reports/test_4_tolerance.md`. Drafted 2026-10-11. Origin: tickets `s4_capacity_tb_tolerance` and `s4_agent_refine_current_filters` were implemented by @Coder, who also edited tests owned by @Tester (`paths-access.mdc`).
 Consumer: @Tester. Run mode: offline (`scripts/dev/test.sh`).
 
 ## Why

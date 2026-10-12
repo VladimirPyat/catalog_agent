@@ -23,13 +23,16 @@ from catalog_testlib import (
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from catalog.equivalents import equivalent_numbers
 from catalog.query import count_products, find_products
 from catalog.taxonomy import Taxonomy, load_taxonomy, validate_filters
 from dev.catalog_build.importer import run_import
 from dev.catalog_build.taxonomy_build import build_taxonomy, write_taxonomy
 
 PRICE = "price"
+# Independent of `catalog.equivalents` (user decision 2026-10-11): only storage.capacity is widened.
+STORAGE_CAPACITY = ("storage", "capacity")
+_PAIRS = ((250.0, 256.0), (500.0, 512.0), (1000.0, 1024.0), (2000.0, 2048.0), (4000.0, 4096.0))
+STORAGE_CAPACITY_PARTNER = dict(_PAIRS) | {b: a for a, b in _PAIRS}
 
 
 def test_deterministic_with_hash(engine: Engine, tax_dir: Path, tmp_path: Path) -> None:
@@ -65,10 +68,10 @@ def test_counts_sorting_and_range(tax: Taxonomy, session: Session, slug: str) ->
             check = validate_filters(tax, slug, {attr.key: {"$eq": item.value}})
             assert check.ok and check.filters is not None, check.errors
             expected = item.count
-            if attr.type == "num":
-                # [S4-TICKET/capacity-tolerance] `$eq` also matches listed equivalent sizes.
-                same = set(equivalent_numbers(slug, attr.key, float(item.value)))
-                expected = sum(v.count for v in attr.values if float(v.value) in same)
+            partner = STORAGE_CAPACITY_PARTNER.get(float(item.value)) if (slug, attr.key) == STORAGE_CAPACITY else None
+            if partner is not None:
+                # [S4-TICKET/capacity-tolerance] `$eq` also matches the hand-listed decimal/binary partner.
+                expected += sum(v.count for v in attr.values if float(v.value) == partner)
             assert count_products(session, slug, check.filters) == expected, (attr.key, item.value)
         if attr.type == "num":
             nums = [float(v.value) for v in attr.values]

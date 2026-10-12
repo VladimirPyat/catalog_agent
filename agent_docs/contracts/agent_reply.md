@@ -7,6 +7,7 @@ Changelog:
 - S2 BUG-001 (2026-10-10): agent-layer search observation flags `too_many` / `within_limit` (code-owned from `max_results`); `get_products_forbidden` guard; re-classify when a refine turn has `applied == {}` or no search. See § Search observation (agent layer).
 - S3 Phase A (2026-10-11): document real `options` shape (= `get_options` facets); UI maps facets → plain user text (no agent change); show-as-is still deferred.
 - CR-001 / fix_005 (2026-10-11): error paths reset search memory; trace write failure → public `error`; full vs public product ids (results snapshot).
+- fix_007 (2026-10-12): Refine rule made explicit — no classifier call on a refine turn; rollback of the classify-first refine from commit `a57baa4` (ticket `s3_agent_category_switch`, «BUG-004» in the commit message). `clarify_used` reset on category switch kept via the zero-filters → `_reset_for_reclassify` path.
 
 - Purpose: the single shape the agent returns to the UI (S3), live tests, and later eval (S4).
 - Producer: `src/agent/` orchestrator. Consumers: api/web (S3), `tests/live/`, eval runner (S4).
@@ -118,6 +119,8 @@ Session fields (minimum):
 | `history` | compact turn refs (optional for S2) |
 
 Refine: stay in search if the model extracts ≥1 filter for current category; **zero** filters → re-run classifier on the same user text. "Zero filters" is detected by code: the refine turn produced `applied == {}` or did not call `search_with_filters` at all. No separate reset button. New query after delivered results → classify again.
+
+Refine turn = `phase == "search"` with a category (only after a `clarify` reply). On a refine turn there is **no classifier call before the search** (dual: no `classify` request; single: no `finish_classify` step): the text goes to the search model of the prior category with `Current filters: {...}`. Only the zero-filters case resets search memory (`_reset_for_reclassify`: category, applied, count, ids, options, `clarify_used`) and calls the classifier (with the prior-category hint; `out_of_scope` there keeps the prior category for a fresh search). A category switch during refine therefore goes through zero filters → re-classify → fresh `clarify_used`. Known risk: a switch phrase that also carries a filter valid in the prior category stays in the prior category (eval e043 / e044 / e054).
 
 ### Full vs public ids (CR-001 / fix_005)
 

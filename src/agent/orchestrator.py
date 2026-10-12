@@ -7,7 +7,7 @@ import logging
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +32,7 @@ from core.settings import PROJECT_ROOT
 from llm.client import AssistantTurn, LLMClient, ToolCall, Usage
 from llm.config import load_task_config
 from llm.structured import StructuredParseError, complete_structured
+from llm.tool_args import repair_json_args
 
 logger = logging.getLogger(__name__)
 
@@ -124,6 +125,38 @@ def _filter_summary(tax: Any, category: str) -> str:
     return json.dumps(rows, ensure_ascii=False, indent=2)
 
 
+def _echo_arguments(arguments: str) -> str:
+    """Аргументы для эха в истории: невалидный JSON или не-объект заменяется на `{}`."""
+    # Providers reject the whole request (HTTP 400) when history holds non-JSON arguments.
+    try:
+        payload = json.loads(arguments)
+    except ValueError:
+        return "{}"
+    return arguments if isinstance(payload, dict) else "{}"
+
+
+def _repair_turn(turn: AssistantTurn) -> tuple[AssistantTurn, list[str]]:
+    """Чинит аргументы tool_calls (`repair_json_args`); возвращает новый ход и исходные строки по индексу."""
+    raws = [tc.arguments for tc in turn.tool_calls]
+    if not turn.tool_calls:
+        return turn, raws
+    calls: list[ToolCall] = []
+    for tc in turn.tool_calls:
+        fixed, repaired = repair_json_args(tc.arguments)
+        if repaired:
+            logger.info("repaired tool_call arguments tool=%s", tc.name)
+            tc = replace(tc, arguments=fixed)
+        calls.append(tc)
+    return replace(turn, tool_calls=calls), raws
+
+
+def _tool_event(tc: ToolCall, raw: str) -> dict[str, Any]:
+    event: dict[str, Any] = {"name": tc.name, "arguments": raw, "result": None}
+    if raw != tc.arguments:
+        event["args_repaired"] = True
+    return event
+
+
 def _assistant_message(turn: AssistantTurn) -> dict[str, Any]:
     msg: dict[str, Any] = {"role": "assistant", "content": turn.content}
     if turn.tool_calls:
@@ -131,11 +164,17 @@ def _assistant_message(turn: AssistantTurn) -> dict[str, Any]:
             {
                 "id": tc.id,
                 "type": "function",
-                "function": {"name": tc.name, "arguments": tc.arguments},
+                "function": {"name": tc.name, "arguments": _echo_arguments(tc.arguments)},
             }
             for tc in turn.tool_calls
         ]
     return msg
+
+
+def _skip_remaining(messages: list[dict[str, Any]], remaining: list[ToolCall]) -> None:
+    """Закрывает необработанные tool_calls ответом `skipped` (каждому id нужен tool result)."""
+    for tc in remaining:
+        messages.append(_tool_result_msg(tc, {"status": "skipped", "error": "turn_finished"}))
 
 
 def _parse_finish(arguments: str) -> FinishPayload:
@@ -369,38 +408,6 @@ def _run_dual(
     refining = state.phase == "search" and bool(state.category)
     if refining:
         prior_category = state.category
-        assert prior_category is not None
-        # Classify first so a product-type switch clears the too_many budget
-        # (clarify_used) instead of force-delivering under the old category.
-        raw, _turn = _classify(text, ctx, cats, add_usage, prior_category=prior_category)
-        result = _normalize_refine_classifier(raw, prior_category, ctx.tool_ctx.taxonomy)
-        trace["classifier"] = result.model_dump()
-        slug = result.category
-        if result.disposition == "ok" and slug and slug != prior_category:
-            _reset_for_reclassify(state)
-            return _after_classifier(
-                result,
-                text,
-                state,
-                ctx,
-                categories_label,
-                trace,
-                add_usage,
-                finish_reply,
-                prior_category=prior_category,
-            )
-        if result.disposition != "ok":
-            return _after_classifier(
-                result,
-                text,
-                state,
-                ctx,
-                categories_label,
-                trace,
-                add_usage,
-                finish_reply,
-                prior_category=prior_category,
-            )
         finish = _run_search_loop(text, state, ctx, trace, add_usage)
         need_reclassify = state.applied == {} or not _trace_called(trace, SEARCH_WITH_FILTERS)
         if need_reclassify:
@@ -584,7 +591,7 @@ def _tool_loop(
     llm = client or ctx.search_client
     finish: FinishPayload | None = None
     for _step in range(ctx.config.step_cap):
-        turn = llm.complete(messages, tools=tools)
+        turn, raws = _repair_turn(llm.complete(messages, tools=tools))
         add_usage(turn.usage)
         messages.append(_assistant_message(turn))
         if not turn.tool_calls:
@@ -603,13 +610,15 @@ def _tool_loop(
             break
 
         stop = False
-        for tc in turn.tool_calls:
-            event: dict[str, Any] = {"name": tc.name, "arguments": tc.arguments, "result": None}
+        for idx, tc in enumerate(turn.tool_calls):
+            event = _tool_event(tc, raws[idx])
             if tc.name == FINISH_TOOL_NAME:
                 try:
                     finish = _parse_finish(tc.arguments)
                     event["result"] = finish.model_dump()
                     trace["tool_events"].append(event)
+                    messages.append(_tool_result_msg(tc, {"ok": True}))
+                    _skip_remaining(messages, turn.tool_calls[idx + 1 :])
                     stop = True
                     break
                 except (ValidationError, json.JSONDecodeError, ValueError) as exc:
@@ -726,7 +735,7 @@ def _await_finish_classify(
 ) -> ClassifierResult | None:
     tools = [FINISH_CLASSIFY_TOOL]
     for _step in range(ctx.config.step_cap):
-        turn = client.complete(messages, tools=tools, tool_choice="required")
+        turn, raws = _repair_turn(client.complete(messages, tools=tools, tool_choice="required"))
         add_usage(turn.usage)
         messages.append(_assistant_message(turn))
         if not turn.tool_calls:
@@ -742,8 +751,8 @@ def _await_finish_classify(
                     )
                     continue
             return None
-        for tc in turn.tool_calls:
-            event: dict[str, Any] = {"name": tc.name, "arguments": tc.arguments, "result": None}
+        for idx, tc in enumerate(turn.tool_calls):
+            event = _tool_event(tc, raws[idx])
             if tc.name != FINISH_CLASSIFY_TOOL_NAME:
                 event["result"] = {"status": "invalid", "error": "unexpected_tool"}
                 messages.append(_tool_result_msg(tc, event["result"]))
@@ -755,6 +764,7 @@ def _await_finish_classify(
                 trace["classifier"] = clf.model_dump()
                 trace["tool_events"].append(event)
                 messages.append(_tool_result_msg(tc, {"ok": True}))
+                _skip_remaining(messages, turn.tool_calls[idx + 1 :])
                 return clf
             except (ValidationError, json.JSONDecodeError, ValueError) as exc:
                 event["result"] = {"status": "invalid", "error": type(exc).__name__}
@@ -784,40 +794,6 @@ def _run_single(
     prior_category: str | None = None
     if state.phase == "search" and state.category:
         prior_category = state.category
-        # Prefer finish_classify / structured classify before search so a
-        # category switch resets clarify_used (same rule as dual mode).
-        clf = _await_finish_classify(messages, ctx, trace, add_usage, client)
-        if clf is None:
-            raw, _turn = _classify(text, ctx, cats, add_usage, prior_category=prior_category)
-            clf = raw
-        clf = _normalize_refine_classifier(clf, prior_category, ctx.tool_ctx.taxonomy)
-        trace["classifier"] = clf.model_dump()
-        slug = clf.category
-        if clf.disposition == "ok" and slug and slug != prior_category:
-            _reset_for_reclassify(state)
-            if ctx.tool_ctx.taxonomy.category(slug) is None:
-                return finish_reply(
-                    "category_unsupported",
-                    message=render_message("category_unsupported", categories=categories_label),
-                )
-            state.category = slug
-            state.phase = "search"
-            state.applied = {}
-            state.count = None
-            state.ids = []
-            state.options = []
-            state.clarify_used = False
-            finish = _run_search_loop(
-                text, state, ctx, trace, add_usage, client=client, prior_messages=messages
-            )
-            return _deliver(state, ctx, finish, finish_reply)
-        if clf.disposition != "ok":
-            state.phase = "classify"
-            state.category = None
-            return finish_reply(
-                clf.disposition,
-                message=render_message(clf.disposition, categories=categories_label),
-            )
         finish = _run_search_loop(
             text, state, ctx, trace, add_usage, client=client, prior_messages=messages
         )

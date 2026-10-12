@@ -4,6 +4,7 @@ Status: REFINED in stage S2 (2026-10-10); CR-001 fix_005 retry policy (2026-10-1
 Changelog:
 - S2 (2026-10-10): created from Architect open point + `llm-wrapper-design.mdc`; thin OpenAI-compatible wrapper; no pydantic-ai.
 - CR-001 / fix_005 (2026-10-11): transport retry classification — 400 may retry; geo/403/401 fail-fast; 429/5xx/conn/timeout retry.
+- S4 bugfix invalid-tool-args (2026-10-12): 400 and other 4xx no longer retried (only conn/timeout/408/409/429/5xx); tool-call arguments that are not a JSON object are echoed to history as `{}`.
 
 - Purpose: one client interface for chat + tool calls used by the agent (classify / search tasks) and later extract/eval jobs.
 - Producer: `src/llm/`. Consumers: `src/agent/`, optionally `dev/` jobs that already call LLMs.
@@ -34,11 +35,13 @@ Classify provider/`APIStatusError` (and equivalents) before sleeping/backoff:
 
 | Class | Examples | Behaviour |
 |---|---|---|
-| Retryable transport | connection errors, timeouts, `429`, `5xx` | retry with existing backoff up to `retries` |
-| Retryable client (locked) | HTTP **`400` Bad Request** | **may retry** (same budget) — sometimes helps with flaky gateways |
-| Fail-fast (non-retryable) | **`401`**, **`403`**, forbidden-region / geo-block style errors, other non-retryable **4xx** (except 400/429 as above) | raise immediately; do not burn the retry budget |
+| Retryable transport | connection errors, timeouts, `408`, `409`, `429`, `5xx` | retry with existing backoff up to `retries` |
+| Fail-fast (non-retryable) | **`400`** (a resend of the same request fails the same way), **`401`**, **`403`**, forbidden-region / geo-block style errors, every other **4xx** | raise immediately; do not burn the retry budget |
 
 Do not treat “all `APIStatusError`” as transient. Log type/status without response bodies that might echo secrets.
+
+Tool-call history (agent): when echoing the assistant `tool_calls`, arguments that do not parse as a JSON object are sent as `"{}"` (providers reject the whole request otherwise); the raw string stays in the trace `tool_events`, the tool result reports `bad_json`, and every echoed `tool_call_id` gets exactly one tool result (unprocessed calls after `finish` / `finish_classify` → `skipped`).
+Before that, arguments that fail `json.loads` only because closing `}`/`]` are missing at the end (outside a string literal) are repaired once by appending the closers (`llm.tool_args.repair_json_args`) when the result is a JSON object; the repaired string is used for the tool, `finish` / `finish_classify` parsing and the history echo, the trace keeps the raw string plus `"args_repaired": true`; no other repairs.
 
 ## Prompts
 
