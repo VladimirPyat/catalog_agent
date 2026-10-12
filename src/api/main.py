@@ -32,10 +32,12 @@ logger = logging.getLogger(__name__)
 WEB_ROOT = Path(__file__).resolve().parents[1] / "web"
 
 
-def _make_templates() -> Jinja2Templates:
+def _make_templates(config: WebConfig) -> Jinja2Templates:
+    """Шаблоны Jinja2 с глобальной ``price_list_url`` для шапки всех страниц."""
     templates = Jinja2Templates(directory=str(WEB_ROOT / "templates"))
     templates.env.undefined = StrictUndefined
     templates.env.autoescape = True
+    templates.env.globals["price_list_url"] = config.price_list_url or None
     return templates
 
 
@@ -94,7 +96,7 @@ def create_app(
         app.state.traces_dir = resolved_traces
         app.state.results_store = resolved_results
         app.state.session_factory = factory
-        app.state.templates = _make_templates()
+        app.state.templates = _make_templates(config)
         logger.info(
             "chat app ready host=%s port=%s traces=%s",
             config.host,
@@ -114,7 +116,7 @@ def create_app(
     app.state.web_config = config
     app.state.traces_dir = resolved_traces
     app.state.results_store = resolved_results
-    app.state.templates = _make_templates()
+    app.state.templates = _make_templates(config)
     if injected_runtime is not None:
         factory = injected_factory or injected_runtime.tool_ctx.session_factory
         if traces_dir is not None:

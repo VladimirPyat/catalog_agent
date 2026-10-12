@@ -35,6 +35,15 @@ def _cookie(client: TestClient) -> str | None:
     return client.cookies.get(COOKIE)
 
 
+def _clarify_form_html(page: str) -> str:
+    """Slice of the page from the clarify ``<form class="clarify"`` to its ``</form>``."""
+    start = page.find('<form class="clarify"')
+    assert start >= 0, "clarify form not found"
+    end = page.find("</form>", start)
+    assert end > start
+    return page[start:end]
+
+
 def test_web_health(traces_dir: Path, session_store: MemorySessionStore, web_config: WebConfig) -> None:
     """[WEB-health] GET /health → 200 {"status":"ok"}."""
     classify, search = script_out_of_scope()
@@ -397,7 +406,9 @@ def test_web_html_statuses(
         assert "Товар #" in page.text or "card" in page.text
     if status == "clarify" and reason == "too_many":
         assert 'data-append="Бренд: Intel"' in page.text or "Бренд: Intel" in page.text
-        assert 'type="button"' in page.text
+        # fix_006 / IMP-8: facets are submit buttons (name=text) of a POST form.
+        assert 'type="submit"' in page.text
+        assert 'value="Бренд: Intel"' in page.text
 
 
 def test_web_html_bad_input_banner(
@@ -425,7 +436,11 @@ def test_web_clarify_button(
     web_config: WebConfig,
     stub_catalog: StubCatalog,
 ) -> None:
-    """[WEB-clarify-button] facet buttons append-only (type=button + data-append)."""
+    """[WEB-clarify-button] facets: submit buttons of one POST form + data-append (fix_006 IMP-8).
+
+    Supersedes the BUG-004 assertion (type=button, no value=) on purpose:
+    without JS a click posts ``text="{label}: {value}"``; JS intercepts and composes.
+    """
     classify, search = script_clarify_too_many(stub_catalog)
     with build_client(
         classify=classify,
@@ -452,21 +467,19 @@ def test_web_clarify_button(
     assert "<summary" in page.text
     assert "data-clarify-compose" in page.text
     assert re.search(
-        r'<button[^>]+type="button"[^>]+data-append="Бренд: Intel"',
-        page.text,
-    ) or (
-        'type="button"' in page.text and 'data-append="Бренд: Intel"' in page.text
-    )
-    assert not re.search(
-        r'<input[^>]+name="text"[^>]+value="Бренд: Intel"',
+        r'<button\s+type="submit"[^>]*name="text"\s+value="Бренд: Intel"\s+'
+        r'data-append="Бренд: Intel"',
         page.text,
     )
-    assert 'value="Бренд: Intel"' not in page.text
-    # Main chat form still posts name=text via textarea only.
+    assert 'type="button"' not in _clarify_form_html(page.text)
+    # Main chat form still posts name=text via the textarea.
     assert 'id="chat-text"' in page.text
     assert 'name="text"' in page.text
-    # History unchanged by page GETs (facet click is JS-only, not HTTP).
+    # Page GETs do not create turns (only POST does).
     assert n_msgs >= 2
+    assert page_again.text.count("msg--status-clarify") == page.text.count(
+        "msg--status-clarify"
+    )
     assert "Добавьте уточнения" in page.text
 
 

@@ -1,6 +1,6 @@
 # Ticket: S3 — noscript clarify fallback + UI polish verify
 
-Status: DRAFT (2026-10-11, @Planner). Origin: CR-001 **IMP-8** (+ related UI verification).
+Status: TEST_PASS (fix_006 TestClient, 2026-10-12; HITL pending, user-run) — `agent_docs/reports/test_fix_006.md` (IMP-8 noscript POST + JS compose green; pack verdict FAIL only on DEF-006-1 in `s3_ui_current_filters`). Was: INSTRUCTIONS_READY (fix_006) — 2026-10-12, `agent_docs/instructions/fix_006.md` + `tester_fix_006.md`; scope-2 spot-check moved to the final gate after fix_005 Pack C; §3 = Google Sheets link only (no `GET /dev/price-list`, user 2026-10-12). (Was DRAFT 2026-10-11, @Planner.) Origin: CR-001 **IMP-8** (+ related UI verification).
 Not in `fix_005` coder packs — user deferred.
 
 ## Goal

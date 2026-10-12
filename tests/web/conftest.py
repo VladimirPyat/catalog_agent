@@ -281,6 +281,93 @@ def script_clarify_then_results(
     return classify, search
 
 
+def script_search_turns(
+    stub: StubCatalog,
+    applied_per_turn: list[dict[str, Any]],
+    *,
+    category: str = "cpu",
+    ids: list[int] | None = None,
+) -> tuple[FakeLLMClient, FakeLLMClient]:
+    """N same-category results turns; turn i's search returns ``applied_per_turn[i]``.
+
+    Every turn is re-classified ``ok`` (dual mode), so turns 2+ are refine turns
+    whose search call carries ``Current filters: {…}`` of the previous turn.
+    """
+    product_ids = ids if ids is not None else [1, 2]
+    search_turns: list[ScriptedTurn] = []
+    for applied in applied_per_turn:
+        stub.queue(
+            "search_with_filters",
+            search_found(category, len(product_ids), applied),
+        )
+        stub.queue(
+            "get_products",
+            products_found(category, product_ids, applied, count=len(product_ids)),
+        )
+        search_turns.append(
+            tool_turn(
+                ("search_with_filters", {"category": category, "filters": applied}),
+                (
+                    "get_products",
+                    {"category": category, "filters": applied, "limit": 20},
+                ),
+                ("finish", finish_args(outcome="results")),
+            )
+        )
+    classify = FakeLLMClient(
+        turns=[classify_turn("ok", category) for _ in applied_per_turn]
+    )
+    return classify, FakeLLMClient(turns=search_turns)
+
+
+def script_clarify_then_refines(
+    stub: StubCatalog,
+    clarify_applied: dict[str, Any],
+    refine_applied: list[dict[str, Any]],
+    *,
+    category: str = "cpu",
+    ids: list[int] | None = None,
+) -> tuple[FakeLLMClient, FakeLLMClient]:
+    """Turn 1: clarify/too_many with ``clarify_applied`` (phase stays ``search``);
+    each following turn: search returns ``refine_applied[i]`` and delivers results.
+
+    Only turn 2 is a refine (``Current filters`` block); after a ``results`` turn
+    the orchestrator returns to ``classify``, so turn 3+ start a fresh search.
+    """
+    product_ids = ids if ids is not None else [1, 2]
+    stub.queue("search_with_filters", search_found(category, 47, clarify_applied))
+    stub.queue("get_options", facet_options(category, clarify_applied, count=47))
+    turns: list[ScriptedTurn] = [
+        tool_turn(
+            ("search_with_filters", {"category": category, "filters": clarify_applied}),
+            ("finish", finish_args(outcome="clarify", clarify_reason="too_many")),
+        )
+    ]
+    for applied in refine_applied:
+        stub.queue(
+            "search_with_filters",
+            search_found(category, len(product_ids), applied),
+        )
+        stub.queue(
+            "get_products",
+            products_found(category, product_ids, applied, count=len(product_ids)),
+        )
+        turns.append(
+            tool_turn(
+                ("search_with_filters", {"category": category, "filters": applied}),
+                (
+                    "get_products",
+                    {"category": category, "filters": applied, "limit": 20},
+                ),
+                ("finish", finish_args(outcome="results")),
+            )
+        )
+    classify = FakeLLMClient(
+        turns=[classify_turn("ok", category) for _ in range(1 + len(refine_applied))]
+    )
+    return classify, FakeLLMClient(turns=turns)
+
+
 def script_error() -> tuple[FakeLLMClient, FakeLLMClient]:
     classify = FakeLLMClient(
         turns=[

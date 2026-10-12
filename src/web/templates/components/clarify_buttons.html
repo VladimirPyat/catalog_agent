@@ -1,17 +1,19 @@
-<div class="clarify" aria-label="Уточнения">
+<form class="clarify" method="post" action="{{ url_for('chat_post') }}" data-clarify-compose aria-label="Уточнения">
   <p class="clarify__lead">
     Добавьте уточнения в поле выше (можно несколько), затем Отправить.
-    <noscript> Без JavaScript кнопки ниже неактивны — введите уточнение в поле сообщения.</noscript>
+    <noscript>Без JavaScript клик по значению сразу отправляет его как сообщение.</noscript>
   </p>
-  <div class="clarify__facets" data-clarify-compose>
+  <div class="clarify__facets">
     {% for facet in clarify_facets %}
       <details class="clarify__facet">
         <summary class="clarify__facet-summary">{{ facet.label }}</summary>
         <div class="clarify__buttons">
           {% for choice in facet.choices %}
             <button
-              type="button"
+              type="submit"
               class="btn btn--clarify"
+              name="text"
+              value="{{ choice.text }}"
               data-append="{{ choice.text }}"
             >{{ choice.label }}</button>
           {% endfor %}
@@ -19,4 +21,4 @@
       </details>
     {% endfor %}
   </div>
-</div>
+</form>

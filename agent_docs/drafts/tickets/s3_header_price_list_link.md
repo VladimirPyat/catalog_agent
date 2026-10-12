@@ -1,6 +1,6 @@
 # Ticket: header link to source price list (HITL / QA)
 
-Status: DRAFT (2026-10-11) — **rolled into** `s3_clarify_noscript_and_ui.md` §3 (user ✅ 2026-10-11). Keep this file as the detailed SSOT for the price-list link; schedule/implement with that UI ticket, not as a separate coder pack.
+Status: TEST_PASS (fix_006 TestClient, 2026-10-12; HITL step 6 pending, user-run) — `agent_docs/reports/test_fix_006.md` (P1–P4). Was: INSTRUCTIONS_READY (fix_006) — 2026-10-12: only `price_list_url` (Google Sheets) in `config/web.yaml` → header «Прайс»; local xlsx fallback route **dropped** by user 2026-10-12 (Proposal item 2 "Optional fallback" not implemented). (Was DRAFT 2026-10-11.) **Rolled into** `s3_clarify_noscript_and_ui.md` §3 (user ✅ 2026-10-11). Keep this file as the detailed SSOT for the price-list link; schedule/implement with that UI ticket, not as a separate coder pack.
 Origin: user request after S3 web chat HITL; reiterated for CR-001 UI deferrals.
 Consumer: web chat header (`src/web/templates/base.html` / header actions).
 

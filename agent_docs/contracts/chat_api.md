@@ -1,10 +1,12 @@
 # Contract: chat_api
 
-Status: REFINED in stage S3 (2026-10-11); CR-001 fix_005 (2026-10-11). Awaiting TEST_PASS on fix packs → STABLE.
+Status: REFINED in stage S3 (2026-10-11); S3 UI pack fix_006 (2026-10-12); CR-001 fix_005 (2026-10-11). Awaiting TEST_PASS on fix packs → STABLE.
 Changelog:
 - S3 Phase A (2026-10-11): channel-agnostic ChatService; HTML form + JSON; memory sessions; hints; traces; cards enrichment (ticket).
 - S3 Phase B (2026-10-11): locked PRG 303; hints.filters simplified shape; JSON returns `trace_id` only; cards soft-fail.
 - CR-001 / fix_005 (2026-10-11): results snapshot from stored full ids (no soft re-query); per-id card placeholders; price_range expected-only catch; view-service extraction.
+- S3 UI pack / fix_006 (2026-10-12): clarify facets = submit buttons of a POST form (noscript, IMP-8) + JS compose; «Уже учтено» chips cancel → `убери фильтр «…»` text; header «Прайс» link; config `price_list_url` (no local file route — user 2026-10-12).
+- fix_006 Amendment A1 (2026-10-12): status line + «Уже учтено» chips (+ «×», empty state) render only while `SessionState.phase == "search"` (latest reply `clarify`); hidden after `results` — the next query is a new search (`agent_reply` § State). Closes DEF-006-1 as expected behaviour.
 
 - Purpose: HTTP and in-process boundary between browsers (and later Telegram) and the S2 agent. Does not change `agent_reply` semantics.
 - Producer: `src/api/` (+ Jinja templates in `src/web/`). Consumer: browser, TestClient; future bot adapters.
@@ -80,7 +82,6 @@ Catch **expected** validation / bad-filter errors only (`ValueError` and documen
 | POST | `/v1/session/reset` | — | clears session; new id via Set-Cookie; `{"ok": true}` |
 | GET | `/v1/hints` | — | `{categories, filters}` for current session |
 | GET | `/v1/traces/{trace_id}` | — | trace summary JSON (see below) or 404 |
-
 Cookie: `conversation_id` (UUID, HttpOnly, SameSite=Lax, Path=/). Missing cookie → create.
 
 Bind default: `127.0.0.1:8080`. No auth in S3.
@@ -93,6 +94,22 @@ Server builds the submitted `text` from a facet value, Russian templates, e.g.:
 - several values: one button per value (not multi-select in MVP)
 
 Same field name as the free-text box (`text`) so one form handler serves both.
+
+**Progressive enhancement (fix_006, IMP-8):** facet values are `<button type="submit" name="text" value="{label}: {value}" data-append="…">` inside one `POST /` form (`data-clarify-compose`). Without JS a click sends the turn. With JS `clarify_compose.js` prevents the submit and appends the phrase into `#chat-text`; only the main Submit sends one turn (multi-select by composing).
+
+### Applied chips → removal text (fix_006)
+
+- «Уже учтено» chips are built server-side from `SessionState.applied` (the same `applied` the agent returned in the last turn). No client-side filter state.
+- **Visibility (A1):** the selection block — status line, chips with «×», empty state «фильтры пока не заданы» — renders only while `SessionState.phase == "search"` (latest assistant reply `clarify`, next turn is a refine with `Current filters`). After `results` / `error` / classifier refusals (`phase == "classify"`) it is hidden; JSON `reply.applied` is unaffected.
+- Each chip: `{key, label, value, remove_text}`; `remove_text = "убери фильтр «{label}: {value}»"`.
+- Chip cancel = `<button type="submit" name="text" value="{remove_text}" data-remove-phrase="…">` inside a `POST /` form (`data-filters-compose`); with JS the phrase is appended into `#chat-text` instead of submitting.
+- The agent receives only plain text; dropping the filter relies on the existing refine rule (`Current filters` + «убери …») in the search prompts. No structured filter API.
+
+### Price list link (fix_006, local/dev QA)
+
+- Config key `price_list_url` (external `http(s)://` URL, Google Sheets copy) in `config/web.yaml`; empty = no link.
+- Header (every page via `base.html`): «Прайс» → `price_list_url` (`target="_blank"`, `rel="noopener noreferrer"`).
+- No local file-serving route (user 2026-10-12). Whether to blank the URL on a public host → ticket `s3_1_deploy.md`.
 
 ### Trace summary
 
@@ -136,7 +153,7 @@ Read-only scan of `data/traces/*.jsonl`. No secrets. Compact `result` (ids trunc
 | `results_snapshot_max_entries` | max snapshots kept | `64` |
 | `results_table_page_size` | HTML table page size | `20` |
 | `results_snapshot_max_rows` | max ids for full results list / agent full-id fetch | `500` |
-
+| `price_list_url` | external price-list link in the header (`http(s)://` only; `""` = off) | `""` in code; repo `web.yaml` = Google Sheets copy (user 2026-10-11) |
 No API keys in this file. `results_snapshot_max_rows` is also read by the agent runtime (threaded at app wiring) so deliver/`_ensure_products` can fetch the full ordered list without a second API-layer query.
 
 ## Success check
@@ -151,4 +168,5 @@ No API keys in this file. `results_snapshot_max_rows` is also read by the agent 
 ## Open points
 
 - Cookie/session binding for traces/results and Secure/CSRF beyond loopback → ticket `s3_1_deploy.md` (not this contract’s MVP gate).
-- Noscript clarify POST fallback → ticket `s3_clarify_noscript_and_ui.md`.
+- Noscript clarify POST fallback → specified above (fix_006); closes when fix_006 is TEST_PASS.
+- Hiding the price-list link on a public host → `s3_1_deploy.md`.

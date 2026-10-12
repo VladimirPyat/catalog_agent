@@ -8,3 +8,4 @@ results_snapshot_ttl_seconds: 7200
 results_snapshot_max_entries: 64
 results_table_page_size: 20
 results_snapshot_max_rows: 500
+price_list_url: "https://docs.google.com/spreadsheets/d/1h0v1a_UH94fW2rMM3jSgvZ0m-cRvkzXl/edit?usp=drive_link&ouid=100175021468320567916&rtpof=true&sd=true"

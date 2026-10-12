@@ -50,6 +50,19 @@ a:hover {
   letter-spacing: 0.01em;
 }
 
+.site-header__link {
+  margin-right: auto;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
+.site-header__link:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: var(--radius);
+}
+
 .site-main {
   max-width: var(--max-width);
   margin: 0 auto;
@@ -157,6 +170,32 @@ a:hover {
 
 .applied-filters__value {
   color: var(--color-ink);
+}
+
+.applied-filters__remove {
+  appearance: none;
+  align-self: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.applied-filters__remove:hover {
+  color: var(--color-accent);
+  border-color: var(--color-line);
+}
+
+.applied-filters__remove:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
 }
 
 .messages {

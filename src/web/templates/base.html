@@ -11,6 +11,7 @@
   <header class="site-header">
     <div class="site-header__inner">
       <a class="site-brand" href="{{ url_for('chat_get') }}">Каталог комплектующих</a>
+      {% include "components/price_list_link.html" %}
       {% block header_actions %}{% endblock %}
     </div>
   </header>
