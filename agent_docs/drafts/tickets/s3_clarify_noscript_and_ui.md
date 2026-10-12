@@ -40,7 +40,7 @@ BUG-004 switched clarify facets to `type="button"` + compose-into-textarea (`cla
 
 ## Dependency
 
-Prefer after CR-001 `fix_005` Packs A–C are VERIFIED so results/enrich behaviour is stable.
+User decision 2026-10-12: implement **before** CR-001 `fix_005` (no functional dependency). Bundled with `s3_ui_current_filters.md` into one UI pack. The scope-2 spot-check of results table / card cap / enrich moves to the final regression after `fix_005` Pack C.
 
 ## Acceptance (when scheduled)
 

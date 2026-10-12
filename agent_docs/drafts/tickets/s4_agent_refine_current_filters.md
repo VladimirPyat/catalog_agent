@@ -1,6 +1,6 @@
 # Ticket: agent — keep current filters on refine turns (+ classifier wording)
 
-Status: DONE (2026-10-11) — Part 1: orchestrator passes `Current filters: {...}` on same-category refine (dual + single) + keep/replace/drop rule in search_v1/single_v1; FakeLLM unit tests; live eval re-run pending. Part 2 done earlier. Origin: S4 local A/B eval (`agent_docs/reports/eval_s4_qwen_ab.md`).
+Status: DONE (2026-10-11) — Part 1: orchestrator passes `Current filters: {...}` on same-category refine (dual + single) + keep/replace/drop rule in search_v1/single_v1; FakeLLM unit tests. Live re-run done (EVAL_CONTROL_RUN2, qwen-flash/dual, 46/54; e040/e041/e046 t2 fixed; e042/e045 accepted by manual review). Part 2 done earlier. Test review → `s4_tester_review_tolerance_tests.md`. Origin: S4 local A/B eval (`agent_docs/reports/eval_s4_qwen_ab.md`).
 Consumer: `src/agent/orchestrator.py`, `src/llm/prompts/search_v1.md`, `single_v1.md`, `classify_v1.md`.
 **D-028:** agent + prompt change → new snapshot id + re-run S4 baseline (keep both results).
 Run mode: offline FakeLLM unit tests; live check = re-run `python -m dev.eval run` (qwen-flash, dual + single).

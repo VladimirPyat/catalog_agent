@@ -1,6 +1,6 @@
 # Ticket: classifier — peripherals → `category_unsupported` (printer case)
 
-Status: IN_PROGRESS (2026-10-11) — prompt few-shots applied; eval row still TODO. Origin: HITL S3 (item 10).
+Status: DONE (2026-10-12) — prompt few-shots applied; eval row e049 added; e049 not among failures in EVAL_CONTROL_RUN2 (qwen-flash/dual). Origin: HITL S3 (item 10).
 Consumer: S4 eval dataset + `classify_v1` / `single_v1`. **D-028:** prompt change → new snapshot + re-baseline.
 
 ### Done
