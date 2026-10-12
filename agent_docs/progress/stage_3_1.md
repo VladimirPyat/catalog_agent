@@ -1,0 +1,1 @@
+2026-10-12 PLAN_DRAFT — stage 3.1 deploy: agent_docs/plans/stage_3_1.md (Phase A pass 1, user answers Q1–Q20 applied; OPEN: Q-A quota unit, Q5 trace route, Q7 JSON API, Q8 CSRF, Q-B prod config, Q18 CI, Q2 confirm). Future ticket drafts/tickets/s3_1_public_hardening.md. No instructions yet.

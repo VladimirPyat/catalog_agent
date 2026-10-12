@@ -64,7 +64,7 @@
 ## Провайдеры и модели LLM (`config/llm/`)
 
 - `providers.yaml` — реестр: `base_url`, `default_model`, `api_key_env` на провайдера (`openai`, `nvidia`, `gemini`, `qwen`). Ключи только в `.env` / окружении (имена как в `.env.example`).
-- Провайдер по умолчанию во всех задачах — `qwen` (модель `qwen-plus`). OpenAI, NVIDIA и Gemini с машины разработки недоступны из-за региональных блокировок; на целевом европейском сервере их можно вернуть, поменяв `provider` в задаче. Список моделей провайдера и быстрая проверка: `PYTHONPATH=src:. uv run --locked python scripts/llm_probe/list_models.py <provider> [model]`.
+- Провайдер по умолчанию во всех задачах — `qwen` (модель `qwen-flash`: по eval точность на уровне `qwen-plus`, при этом примерно в 1,7 раза быстрее; `qwen-plus` можно задать полем `model` в задаче). OpenAI, NVIDIA и Gemini с машины разработки недоступны из-за региональных блокировок; на целевом европейском сервере их можно вернуть, поменяв `provider` в задаче. Список моделей провайдера и быстрая проверка: `PYTHONPATH=src:. uv run --locked python scripts/llm_probe/list_models.py <provider> [model]`.
 - `classify.yaml`, `search.yaml`, `single.yaml` — задачи: какой `provider`, опционально `model`, `temperature`, транспортные `retries`, путь к промпту в `src/llm/prompts/`.
 - Если у выбранного провайдера нет ключа в окружении, создание клиента падает сразу (`ValueError`), без тихого переключения на другого провайдера.
 
