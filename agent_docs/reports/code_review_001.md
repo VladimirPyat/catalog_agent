@@ -217,3 +217,13 @@ User decision 2026-10-13: `fix_005` rewritten to an **API-only** scope (2 commit
 | NICE-3 unused `OptionItem` | ticket `s4_agent_cleanup_cr001` | open |
 | NICE-4 cookie `Secure` / CSRF | stage 3.1 deploy (`s3_1_deploy.md`) | open |
 | NICE-5 availability order literal in `chat_view` | `fix_005` commit 1 | INSTRUCTIONS_READY |
+
+## Closure (append-only, 2026-10-13)
+
+**CR-001 CLOSED** by user decision 2026-10-13.
+
+- Done in this cycle: IMP-3, IMP-4 (API part), IMP-5, IMP-9 (`src/api/`), NICE-2, NICE-5 — `fix_005` TEST_PASS (`reports/test_fix_005.md`), commits `f743b29` (docs) + `87ea687` (code/tests). IMP-8 — `fix_006`; NICE-1 — `efa325e`.
+- Carried over (tracked outside this review, no further CR-001 work):
+  - stage 3.1: IMP-2 (forwarded to the 3.1 planner), IMP-7, NICE-4 (`drafts/tickets/s3_1_deploy.md`);
+  - agent/eval track after deploy: IMP-1, IMP-4 (agent part), IMP-6, IMP-9 (`src/agent/`), NICE-3 (`drafts/tickets/s4_agent_cleanup_cr001.md`, D-028).
+- Related UI work from the same HITL cycle: `fix_008` (commits `0eb3d50`, `59e4d70`).
