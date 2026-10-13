@@ -145,20 +145,16 @@ def _format_ops_value(ops: Mapping[str, Any]) -> str:
         return str(dict(ops))
 
 
-def filter_remove_text(label: str, value: str) -> str:
-    """Фраза для агента: убрать фильтр чипа «Уже учтено»."""
-    return f"убери фильтр «{label}: {value}»"
-
-
 def build_applied_filters(
     taxonomy: Taxonomy,
     state: SessionState,
 ) -> list[dict[str, str]]:
-    """Чипы «Уже учтено» из ``SessionState.applied``: ``{key, label, value, remove_text}``.
+    """Чипы «Уже учтено» из ``SessionState.applied``: ``{key, label, value}``.
 
-    Показываются только пока диалог ждёт уточнения после ``clarify``
-    (``state.phase == "search"``); после ``results`` следующий запрос — новый
-    поиск, поэтому чипов нет.
+    ``key`` уходит в чекбокс ``remove_filter`` основной формы чата: отмеченные
+    фильтры убираются при отправке сообщения. Показываются только пока диалог
+    ждёт уточнения после ``clarify`` (``state.phase == "search"``); после
+    ``results`` следующий запрос — новый поиск, поэтому чипов нет.
     """
     if state.phase != "search" or not state.category or not state.applied:
         return []
@@ -181,7 +177,6 @@ def build_applied_filters(
                 "key": str(key),
                 "label": str(label),
                 "value": value,
-                "remove_text": filter_remove_text(str(label), value),
             }
         )
     return out

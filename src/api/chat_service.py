@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -51,6 +51,7 @@ class ChatMessage(BaseModel):
     products: list[dict[str, int]] = Field(default_factory=list)
     count: int | None = None
     results_token: str | None = None
+    category_label: str | None = None
 
 
 class HintsPayload(BaseModel):
@@ -158,12 +159,18 @@ class ChatService:
         text: str,
         *,
         allow_empty: bool = False,
+        remove_filters: Sequence[str] | None = None,
     ) -> ChatTurnResult:
         """Обработать пользовательский текст.
 
         Строго пустой (`None` / `""`) → EmptyTextError (JSON 400), если не
         ``allow_empty``. Только пробелы доходят до ``handle_turn`` / gate как
         ``bad_input`` (HTTP 200). HTML-баннер для пустого ввода — в routes.
+
+        ``remove_filters`` — ключи фильтров (чипы «Уже учтено»), которые до
+        ``handle_turn`` убираются из сохранённого ``SessionState.applied``
+        (только в фазе ``search``). Без текста удаления нет: пустой текст
+        отклоняется раньше.
         """
         if not allow_empty and (text is None or text == ""):
             raise EmptyTextError("Текст сообщения не должен быть пустым.")
@@ -172,6 +179,12 @@ class ChatService:
         lock = self._store.acquire(channel, conversation_id)
         try:
             stored = self._store.get_or_create(channel, conversation_id)
+            _apply_filter_removals(
+                stored.state,
+                remove_filters,
+                channel=channel,
+                conversation_id=conversation_id,
+            )
             reply = handle_turn(normalized, stored.state, self._runtime)
             stored.state = SessionState.model_validate(reply.state)
 
@@ -192,6 +205,7 @@ class ChatService:
                 options=list(reply.options),
                 products=products,
                 count=reply.count,
+                category_label=self._category_label(reply.category),
             )
             stored.messages.append(user_msg)
             stored.messages.append(assistant_msg)
@@ -264,6 +278,13 @@ class ChatService:
         finally:
             lock.release()
 
+    def _category_label(self, slug: str | None) -> str | None:
+        """Подпись категории из таксономии; ``None`` без slug или для неизвестного slug."""
+        if not slug:
+            return None
+        cat = self._runtime.tool_ctx.taxonomy.category(slug)
+        return cat.label if cat is not None else None
+
     def _build_hints(self, stored: _StoredSession) -> HintsPayload:
         tax = self._runtime.tool_ctx.taxonomy
         categories = [
@@ -311,6 +332,51 @@ class ChatService:
                 }
             )
         return facets
+
+
+def _apply_filter_removals(
+    state: SessionState,
+    remove_filters: Sequence[str] | None,
+    *,
+    channel: str,
+    conversation_id: str,
+) -> None:
+    """Убрать ключи ``remove_filters`` из ``state.applied`` (только в фазе ``search``).
+
+    Ключи нормализуются (strip, без пустых, без повторов). Неизвестные ключи и
+    любые ключи вне фазы ``search`` игнорируются. ``count`` / ``ids`` /
+    ``options`` / ``category`` не меняются. В лог — только ключи, не значения.
+    """
+    if not remove_filters:
+        return
+    keys: list[str] = []
+    for raw in remove_filters:
+        key = str(raw).strip()
+        if key and key not in keys:
+            keys.append(key)
+    if not keys:
+        return
+    removed: list[str] = []
+    ignored: list[str] = []
+    if state.phase == "search":
+        applied = dict(state.applied)
+        for key in keys:
+            if key in applied:
+                del applied[key]
+                removed.append(key)
+            else:
+                ignored.append(key)
+        state.applied = applied
+    else:
+        ignored = list(keys)
+    logger.info(
+        "remove_filters channel=%s conv=%s phase=%s removed=%s ignored=%s",
+        channel,
+        conversation_id[:8],
+        state.phase,
+        removed,
+        ignored,
+    )
 
 
 def _simplify_facets(options: list[dict[str, Any]]) -> list[dict[str, Any]]:

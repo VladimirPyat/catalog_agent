@@ -24,17 +24,19 @@ _TEMPLATES: dict[tuple[PublicStatus, str | None], str] = {
         "В этой версии можно подобрать одну категорию за раз. Уточните, что именно нужно."
     ),
     ("clarify", "too_many"): (
-        "Найдено {count} позиций — слишком много для удобного выбора. "
+        "Найдено {count} позиций{in_category} — слишком много для удобного выбора. "
         "Уточните фильтры или сузьте запрос."
     ),
     ("clarify", "empty"): (
-        "По выбранным фильтрам ничего не найдено. Измените условия поиска "
+        "По выбранным фильтрам{in_category} ничего не найдено. Измените условия поиска "
         "(категория и применённые фильтры сохранены в ответе)."
     ),
     ("clarify", "rephrase"): (
         "Не удалось однозначно понять запрос. Переформулируйте, пожалуйста."
     ),
-    ("results", None): "Найдено {count} позиций. Ниже подходящие товары из каталога.",
+    ("results", None): (
+        "Найдено {count} позиций{in_category}. Ниже подходящие товары из каталога."
+    ),
     ("error", None): "Сервис временно недоступен. Попробуйте позже.",
 }
 
@@ -45,8 +47,13 @@ def render_message(
     reason: str | None = None,
     count: int | None = None,
     categories: str | None = None,
+    category_label: str | None = None,
 ) -> str:
-    """Текст шаблона для статуса (+ reason)."""
+    """Текст шаблона для статуса (+ reason).
+
+    ``category_label`` — подпись категории из таксономии (не slug); при непустом
+    значении в шаблоны ``clarify``/``results`` вставляется «в категории «…»».
+    """
     key: tuple[PublicStatus, str | None]
     if status == "clarify":
         key = (status, reason)
@@ -59,6 +66,8 @@ def render_message(
         "count": count if count is not None else "?",
         "categories": categories or "—",
     }
+    label = (category_label or "").strip()
+    values["in_category"] = f" в категории «{label}»" if label else ""
     try:
         return template.format(**values)
     except (KeyError, ValueError):

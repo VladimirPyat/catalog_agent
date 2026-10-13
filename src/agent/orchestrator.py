@@ -348,11 +348,13 @@ def handle_turn(
         products: list[dict[str, int]] | None = None,
         options: list[dict[str, Any]] | None = None,
     ) -> AgentReply:
+        cat = tax.category(state.category) if state.category else None
         msg = message or render_message(
             status,
             reason=reason,
             count=state.count,
             categories=categories_label,
+            category_label=cat.label if cat is not None else None,
         )
         reply = AgentReply(
             status=status,

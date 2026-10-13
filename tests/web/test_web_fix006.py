@@ -39,12 +39,14 @@ EVIL = "<script>alert(1)</script>"
 
 
 class _Page(HTMLParser):
-    """Collect forms, buttons (with enclosing form), anchors and noscript text."""
+    """Collect forms, buttons/inputs/labels (with enclosing form), anchors and noscript text."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.forms: list[dict[str, str | None]] = []
         self.buttons: list[dict[str, Any]] = []
+        self.inputs: list[dict[str, Any]] = []
+        self.labels: list[dict[str, str | None]] = []
         self.anchors: list[dict[str, Any]] = []
         self.noscript: list[str] = []
         self.tags: list[str] = []
@@ -62,6 +64,10 @@ class _Page(HTMLParser):
         elif tag == "button":
             self._button = {"attrs": a, "form": self._form, "text": ""}
             self.buttons.append(self._button)
+        elif tag == "input":
+            self.inputs.append({"attrs": a, "form": self._form})
+        elif tag == "label":
+            self.labels.append(a)
         elif tag == "a":
             self._anchor = {"attrs": a, "text": ""}
             self.anchors.append(self._anchor)
@@ -93,8 +99,8 @@ class _Page(HTMLParser):
     def facet_buttons(self) -> list[dict[str, Any]]:
         return [b for b in self.buttons if "data-append" in b["attrs"]]
 
-    def chip_buttons(self) -> list[dict[str, Any]]:
-        return [b for b in self.buttons if "data-remove-phrase" in b["attrs"]]
+    def chip_toggles(self) -> list[dict[str, Any]]:
+        return [i for i in self.inputs if i["attrs"].get("name") == "remove_filter"]
 
     def price_links(self) -> list[dict[str, Any]]:
         return [a for a in self.anchors if a["text"].strip() == "Прайс"]
@@ -219,7 +225,10 @@ def test_web_006_noscript_post(
 def test_web_006_js_compose(
     traces_dir: Path, session_store: MemorySessionStore, web_config: WebConfig
 ) -> None:
-    """[WEB-006-js-compose] U3: JS intercepts facet + chip clicks and composes."""
+    """[WEB-006-js-compose] U3: JS intercepts facet clicks and composes.
+
+    fix_008: chips are CSS checkbox toggles — no JS handler for them.
+    """
     classify, search = script_out_of_scope()
     with _client(classify, search, traces_dir, session_store, web_config) as client:
         page = client.get("/")
@@ -228,11 +237,12 @@ def test_web_006_js_compose(
     for needle in (
         "preventDefault",
         "data-clarify-compose",
-        "data-filters-compose",
-        "data-remove-phrase",
+        "data-append",
         "chat-text",
     ):
         assert needle in js.text, needle
+    for needle in ("data-filters-compose", "data-remove-phrase"):
+        assert needle not in js.text, needle
     assert '<script type="module"' in page.text
     assert "clarify_compose.js" in page.text
 
@@ -252,8 +262,8 @@ def _brand_label(rt: Any) -> str:
 
 def _chip_labels(html: str) -> list[str]:
     return [
-        b["attrs"]["aria-label"].removeprefix("Убрать фильтр ").strip()
-        for b in _parse(html).chip_buttons()
+        i["attrs"]["aria-label"].removeprefix("Убрать фильтр ").partition(": ")[0].strip()
+        for i in _parse(html).chip_toggles()
     ]
 
 
@@ -305,7 +315,10 @@ def test_web_006_chip_remove_markup(
     stub_catalog: StubCatalog,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """[WEB-006-chip-remove-markup] U5 on a clarify page with two applied keys."""
+    """[WEB-006-chip-remove-markup] U5 on a clarify page with two applied keys.
+
+    fix_008: chips are unchecked ``remove_filter`` checkboxes inside ``form.chat-form``.
+    """
     monkeypatch.setattr("api.chat_view.price_range", lambda *_a, **_k: None)
     classify, search = script_clarify_then_refines(stub_catalog, _TURN2, [])
     rt = make_runtime(classify=classify, search=search, traces_dir=traces_dir)
@@ -321,38 +334,39 @@ def test_web_006_chip_remove_markup(
     assert sorted(_chip_labels(page.text)) == sorted([brand, "Цена"])
 
     doc = _parse(page.text)
-    chips = doc.chip_buttons()
+    chips = doc.chip_toggles()
     assert len(chips) == 2
-    by_value = {b["attrs"]["value"] for b in chips}
-    assert by_value == {
-        f"убери фильтр «{brand}: Intel»",
-        "убери фильтр «Цена: до 15 000»",
-    }
-    form_ids = {b["form"] for b in chips}
+    assert {c["attrs"]["value"] for c in chips} == {"brand", "price"}
+    form_ids = {c["form"] for c in chips}
     assert len(form_ids) == 1 and None not in form_ids
     form = doc.form_of(chips[0])
     assert form is not None
+    assert "chat-form" in (form.get("class") or "").split()
     assert (form.get("method") or "").lower() == "post"
     assert form.get("action") in ("/", "http://testserver/")
-    assert "data-filters-compose" in form
     assert "data-clarify-compose" not in form
-    for b in chips:
-        a = b["attrs"]
-        assert a.get("type") == "submit"
-        assert a.get("name") == "text"
-        assert a.get("data-remove-phrase") == a.get("value")
+    label_for = {lab.get("for") for lab in doc.labels}
+    ids = [c["attrs"].get("id") for c in chips]
+    assert len(set(ids)) == len(ids)
+    for c in chips:
+        a = c["attrs"]
+        assert a.get("type") == "checkbox"
+        assert "checked" not in a
         assert (a.get("aria-label") or "").startswith("Убрать фильтр")
         assert "data-append" not in a
+        assert a.get("id") in label_for
+    assert f"Убрать фильтр {brand}: Intel" in {c["attrs"]["aria-label"] for c in chips}
+    for needle in ("remove_text", "убери фильтр", "data-remove-phrase", "data-filters-compose"):
+        assert needle not in page.text, needle
     assert "до 15 000" in page.text
 
 
 def _assert_selection_hidden(html: str) -> None:
     """A1: no status line, no «Уже учтено» block, no «×», no empty-state text."""
-    assert _parse(html).chip_buttons() == []
+    assert _parse(html).chip_toggles() == []
     for needle in (
-        "data-filters-compose",
         "applied-filters__remove",
-        "data-remove-phrase",
+        'name="remove_filter"',
         "Уже учтено",
         'class="selection-status"',
         "фильтры пока не заданы",
@@ -361,12 +375,12 @@ def _assert_selection_hidden(html: str) -> None:
 
 
 def _assert_selection_shown(html: str) -> None:
-    assert _parse(html).chip_buttons()
+    assert _parse(html).chip_toggles()
     for needle in (
         'class="selection-status"',
         "Уже учтено",
         "applied-filters__remove",
-        "data-remove-phrase",
+        'name="remove_filter"',
     ):
         assert needle in html, needle
 
@@ -402,7 +416,7 @@ def test_web_006_chip_remove_post(
     stub_catalog: StubCatalog,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """[WEB-006-chip-remove-post] U6: chip removal phrase reaches the agent as text.
+    """[WEB-006-chip-remove-post] U6: a ticked chip reaches the agent as reduced applied.
 
     Chips come from a clarify turn (session in ``search``) → removal is a refine;
     the removal turn returns ``results`` → A1: the selection block is hidden.
@@ -512,7 +526,7 @@ def test_web_006_view_phase_gate(
     )
     assert len(items) == chips
     if has_status:
-        assert items[0]["remove_text"] == f"убери фильтр «{_brand_label(rt)}: Intel»"
+        assert items[0] == {"key": "brand", "label": _brand_label(rt), "value": "Intel"}
         assert status == "Найдено 5 товаров в категории Процессоры"
     else:
         assert items == []
@@ -531,20 +545,24 @@ def _assert_chip_removal_reaches_agent(
         client.post("/", data={"text": "процессор Intel до 15000"}, follow_redirects=True)
         page = client.get("/")
         price_chip = next(
-            b for b in _parse(page.text).chip_buttons()
-            if "Цена" in b["attrs"]["value"]
+            i for i in _parse(page.text).chip_toggles()
+            if (i["attrs"].get("aria-label") or "").startswith("Убрать фильтр Цена")
         )
-        phrase = price_chip["attrs"]["value"]
-        post = client.post("/", data={"text": phrase}, follow_redirects=False)
+        key = price_chip["attrs"]["value"]
+        text = "покажи варианты"
+        post = client.post(
+            "/", data={"text": text, "remove_filter": key}, follow_redirects=False
+        )
         assert post.status_code == 303
         after = client.get("/")
     assert after.status_code == 200
-    assert phrase == "убери фильтр «Цена: до 15 000»"
+    assert key == "price"
     contents = _user_contents(search.calls[-1])
-    current = "Current filters: " + json.dumps(_TURN2, ensure_ascii=False)
-    assert any(current in c and phrase in c for c in contents), (
-        f"removal phrase reached the search LLM without the prior filters: {contents!r}"
+    current = "Current filters: " + json.dumps(_TURN1, ensure_ascii=False)
+    assert any(current in c and text in c for c in contents), (
+        f"reduced filters did not reach the search LLM with the user text: {contents!r}"
     )
+    assert not any("убери фильтр" in c for c in contents), contents
     return after.text
 
 
@@ -574,8 +592,8 @@ def test_web_006_chips_empty_state(
         page = client.get("/")
     assert page.status_code == 200
     assert "фильтры пока не заданы" in page.text
-    assert "data-filters-compose" not in page.text
-    assert not _parse(page.text).chip_buttons()
+    assert 'name="remove_filter"' not in page.text
+    assert not _parse(page.text).chip_toggles()
 
 
 # --- Header «Прайс» link -------------------------------------------------------
@@ -682,7 +700,7 @@ def test_web_006_escape(
     for b in evil_facets:
         assert b["attrs"]["value"] == b["attrs"]["data-append"]
         assert b["attrs"]["value"].endswith(EVIL)
-    chips = doc.chip_buttons()
+    chips = doc.chip_toggles()
     assert len(chips) == 1
-    assert chips[0]["attrs"]["value"].endswith(f": {EVIL}»")
-    assert chips[0]["attrs"]["data-remove-phrase"] == chips[0]["attrs"]["value"]
+    assert chips[0]["attrs"]["value"] == "brand"
+    assert chips[0]["attrs"]["aria-label"].endswith(f": {EVIL}")

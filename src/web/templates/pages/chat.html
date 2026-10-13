@@ -17,26 +17,30 @@
         <p class="selection-status" role="status">{{ selection_status }}</p>
       {% endif %}
 
-      {% if applied_filters %}
-        <form class="applied-filters" method="post" action="{{ url_for('chat_post') }}" data-filters-compose aria-label="Уже учтено">
-          <span class="applied-filters__lead">Уже учтено:</span>
-          <ul class="applied-filters__list">
-            {% for item in applied_filters %}
-              <li class="applied-filters__chip">
-                <span class="applied-filters__label">{{ item.label }}</span>
-                <span class="applied-filters__value">{{ item.value }}</span>
-                <button type="submit" class="applied-filters__remove" name="text"
-                        value="{{ item.remove_text }}" data-remove-phrase="{{ item.remove_text }}"
-                        aria-label="Убрать фильтр {{ item.label }}" title="Убрать фильтр">×</button>
-              </li>
-            {% endfor %}
-          </ul>
-        </form>
-      {% elif selection_status %}
+      {% if selection_status and not applied_filters %}
         <p class="applied-filters applied-filters--empty">фильтры пока не заданы</p>
       {% endif %}
 
       <form class="chat-form" method="post" action="{{ url_for('chat_post') }}">
+        {% if applied_filters %}
+          <fieldset class="applied-filters" data-refilter-phrase="Показать по оставшимся фильтрам">
+            <legend class="applied-filters__lead">Уже учтено:</legend>
+            <ul class="applied-filters__list">
+              {% for item in applied_filters %}
+                <li class="applied-filters__chip">
+                  <input type="checkbox" class="applied-filters__toggle" id="remove-filter-{{ loop.index }}"
+                         name="remove_filter" value="{{ item.key }}"
+                         aria-label="Убрать фильтр {{ item.label }}: {{ item.value }}">
+                  <span class="applied-filters__label">{{ item.label }}</span>
+                  <span class="applied-filters__value">{{ item.value }}</span>
+                  <label class="applied-filters__remove" for="remove-filter-{{ loop.index }}"
+                         title="Убрать фильтр при отправке" aria-hidden="true">×</label>
+                </li>
+              {% endfor %}
+            </ul>
+            <p class="applied-filters__hint">Отмеченные «×» фильтры уберутся при отправке сообщения. Если поле пустое — подставится «Показать по оставшимся фильтрам».</p>
+          </fieldset>
+        {% endif %}
         <label class="chat-form__label" for="chat-text">Сообщение</label>
         <textarea
           id="chat-text"

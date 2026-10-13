@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Form, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -47,6 +47,7 @@ class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     text: str = Field(min_length=0)
+    remove_filters: list[str] = Field(default_factory=list)
 
 
 def _web_config(request: Request) -> WebConfig:
@@ -285,6 +286,7 @@ def chat_get(request: Request) -> HTMLResponse:
 def chat_post(
     request: Request,
     text: str = Form(default=""),
+    remove_filter: Annotated[list[str] | None, Form()] = None,
 ) -> Response:
     conversation_id, _created = _get_or_create_conversation_id(request)
     service = _chat_service(request)
@@ -301,7 +303,12 @@ def chat_post(
         _set_conversation_cookie(response, conversation_id)
         return response
     try:
-        result = service.handle(WEB_CHANNEL, conversation_id, normalized)
+        result = service.handle(
+            WEB_CHANNEL,
+            conversation_id,
+            normalized,
+            remove_filters=remove_filter or [],
+        )
         _maybe_store_results_table(request, conversation_id, result)
     except SessionBusyError:
         ctx = _chat_page_context(
@@ -327,7 +334,12 @@ def chat_json(request: Request, body: ChatRequest) -> Response:
         conversation_id, created = _get_or_create_conversation_id(request)
     service = _chat_service(request)
     try:
-        result = service.handle(WEB_CHANNEL, conversation_id, body.text)
+        result = service.handle(
+            WEB_CHANNEL,
+            conversation_id,
+            body.text,
+            remove_filters=body.remove_filters,
+        )
         _maybe_store_results_table(request, conversation_id, result)
         # Re-read so JSON includes results_token when a snapshot was stored.
         messages = service.get_messages(WEB_CHANNEL, conversation_id)

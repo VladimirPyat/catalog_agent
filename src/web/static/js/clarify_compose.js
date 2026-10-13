@@ -1,20 +1,28 @@
 /**
- * Progressive enhancement: facet buttons ([data-append]) and filter-chip cancel
- * buttons ([data-remove-phrase]) append phrases into #chat-text instead of submitting.
- * Without this module the buttons are submit buttons of a POST form and send
- * their value as a turn (noscript fallback).
+ * Progressive enhancement: facet buttons ([data-append]) append phrases into
+ * #chat-text instead of submitting. Without this module the buttons are submit
+ * buttons of a POST form and send their value as a turn (noscript fallback).
+ *
+ * Applied-filter toggles inside [data-refilter-phrase]: checking one while
+ * #chat-text is empty fills it with that phrase so the required field lets the
+ * form resend with the remaining filters; unchecking all clears the phrase only
+ * if it is still the untouched auto-filled value. User-typed text is never
+ * overwritten. Without JS the user types any text.
  */
 
 const SEPARATOR = "; ";
-const ROOT_SELECTOR = "[data-clarify-compose], [data-filters-compose]";
-const BUTTON_SELECTOR = "[data-append], [data-remove-phrase]";
+const ROOT_SELECTOR = "[data-clarify-compose]";
+const BUTTON_SELECTOR = "[data-append]";
+const REFILTER_SELECTOR = "[data-refilter-phrase]";
+const TOGGLE_SELECTOR = ".applied-filters__toggle";
 
 function appendPhrase(textarea, phrase) {
   const current = textarea.value.trimEnd();
   if (!phrase) {
     return;
   }
-  if (!current) {
+  if (!current || current === textarea.dataset.autoPhrase) {
+    delete textarea.dataset.autoPhrase;
     textarea.value = phrase;
     return;
   }
@@ -36,12 +44,39 @@ function bindRoot(root, textarea) {
       return;
     }
     event.preventDefault();
-    const phrase = button.getAttribute("data-append") ?? button.getAttribute("data-remove-phrase");
+    const phrase = button.getAttribute("data-append");
     if (!phrase) {
       return;
     }
     appendPhrase(textarea, phrase);
     textarea.focus();
+  });
+}
+
+function bindRefilter(fieldset, textarea) {
+  const phrase = fieldset.getAttribute("data-refilter-phrase");
+  if (!phrase) {
+    return;
+  }
+  fieldset.addEventListener("change", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement) || !target.matches(TOGGLE_SELECTOR)) {
+      return;
+    }
+    const anyChecked = Array.from(fieldset.querySelectorAll(TOGGLE_SELECTOR)).some(
+      (toggle) => toggle instanceof HTMLInputElement && toggle.checked,
+    );
+    if (anyChecked) {
+      if (!textarea.value.trim()) {
+        textarea.value = phrase;
+        textarea.dataset.autoPhrase = phrase;
+      }
+      return;
+    }
+    if (textarea.value === textarea.dataset.autoPhrase) {
+      textarea.value = "";
+    }
+    delete textarea.dataset.autoPhrase;
   });
 }
 
@@ -51,6 +86,7 @@ function initClarifyCompose() {
     return;
   }
   document.querySelectorAll(ROOT_SELECTOR).forEach((root) => bindRoot(root, textarea));
+  document.querySelectorAll(REFILTER_SELECTOR).forEach((fieldset) => bindRefilter(fieldset, textarea));
 }
 
 initClarifyCompose();

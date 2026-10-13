@@ -129,6 +129,12 @@ a:hover {
   margin: 0;
 }
 
+fieldset.applied-filters {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
 .applied-filters--empty {
   color: var(--color-muted);
   font-size: 0.9rem;
@@ -137,6 +143,12 @@ a:hover {
 .applied-filters__lead {
   font-weight: 600;
   font-size: 0.9rem;
+}
+
+/* float takes the legend out of the fieldset border so it lays out inline like other flex items */
+legend.applied-filters__lead {
+  float: left;
+  padding: 0;
 }
 
 .applied-filters__list {
@@ -149,6 +161,7 @@ a:hover {
 }
 
 .applied-filters__chip {
+  position: relative;
   display: inline-flex;
   gap: 0.35rem;
   align-items: baseline;
@@ -172,7 +185,21 @@ a:hover {
   color: var(--color-ink);
 }
 
+/* visually hidden but focusable: the «×» label is the visible control */
+.applied-filters__toggle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 .applied-filters__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   appearance: none;
   align-self: center;
   min-width: 24px;
@@ -193,9 +220,30 @@ a:hover {
   border-color: var(--color-line);
 }
 
-.applied-filters__remove:focus-visible {
+.applied-filters__toggle:focus-visible ~ .applied-filters__remove {
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;
+}
+
+.applied-filters__toggle:checked ~ .applied-filters__label,
+.applied-filters__toggle:checked ~ .applied-filters__value {
+  text-decoration: line-through;
+}
+
+.applied-filters__toggle:checked ~ .applied-filters__remove {
+  color: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.applied-filters__chip:has(.applied-filters__toggle:checked) {
+  opacity: 0.6;
+}
+
+.applied-filters__hint {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.8rem;
 }
 
 .messages {
