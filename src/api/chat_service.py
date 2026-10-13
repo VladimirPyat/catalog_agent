@@ -85,6 +85,7 @@ class MemorySessionStore:
     """In-memory сессии с TTL eviction при доступе."""
 
     def __init__(self, *, ttl_seconds: int, max_history_messages: int) -> None:
+        """``ttl_seconds`` — TTL сессии; ``max_history_messages`` — сколько сообщений хранить."""
         self._ttl = ttl_seconds
         self._max_history = max_history_messages
         self._sessions: dict[tuple[str, str], _StoredSession] = {}
@@ -107,6 +108,7 @@ class MemorySessionStore:
             del self._sessions[key]
 
     def get_or_create(self, channel: str, conversation_id: str) -> _StoredSession:
+        """Вернуть сессию (просроченная вытесняется) или создать пустую."""
         key = (channel, conversation_id)
         self._evict_if_stale(key)
         stored = self._sessions.get(key)
@@ -116,6 +118,7 @@ class MemorySessionStore:
         return stored
 
     def save(self, channel: str, conversation_id: str, stored: _StoredSession) -> None:
+        """Сохранить сессию: обрезать историю до лимита и обновить время доступа."""
         key = (channel, conversation_id)
         if len(stored.messages) > self._max_history:
             stored.messages = stored.messages[-self._max_history :]
@@ -123,6 +126,7 @@ class MemorySessionStore:
         self._sessions[key] = stored
 
     def reset(self, channel: str, conversation_id: str) -> None:
+        """Удалить сессию (без блокировки; блокирует вызывающий)."""
         key = (channel, conversation_id)
         self._sessions.pop(key, None)
 
@@ -222,6 +226,7 @@ class ChatService:
             lock.release()
 
     def reset(self, channel: str, conversation_id: str) -> None:
+        """Сбросить сессию под блокировкой; занята дольше лимита — ``SessionBusyError``."""
         lock = self._store.acquire(channel, conversation_id)
         try:
             self._store.reset(channel, conversation_id)
@@ -229,6 +234,7 @@ class ChatService:
             lock.release()
 
     def get_messages(self, channel: str, conversation_id: str) -> list[ChatMessage]:
+        """Копия истории сообщений сессии (хронологический порядок)."""
         lock = self._store.acquire(channel, conversation_id)
         try:
             stored = self._store.get_or_create(channel, conversation_id)
@@ -237,6 +243,7 @@ class ChatService:
             lock.release()
 
     def get_hints(self, channel: str, conversation_id: str) -> HintsPayload:
+        """Подсказки для сайдбара: категории и фасеты текущей search-фазы."""
         lock = self._store.acquire(channel, conversation_id)
         try:
             stored = self._store.get_or_create(channel, conversation_id)
@@ -263,7 +270,7 @@ class ChatService:
         trace_id: str | None,
         token: str,
     ) -> None:
-        """Attach a results-table token to the matching assistant message."""
+        """Привязать токен таблицы результатов к ответу ``results`` с этим ``trace_id``."""
         lock = self._store.acquire(channel, conversation_id)
         try:
             stored = self._store.get_or_create(channel, conversation_id)

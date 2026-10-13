@@ -267,7 +267,7 @@ def test_web_json_results(
     web_config: WebConfig,
     stub_catalog: StubCatalog,
 ) -> None:
-    """[WEB-json-results] results + products ids; cards soft/hard as available."""
+    """[WEB-json-results] results + products ids; unknown ids → not_found placeholders."""
     classify, search = script_results(stub_catalog, ids=[101, 102])
     with build_client(
         classify=classify,
@@ -282,9 +282,12 @@ def test_web_json_results(
     reply = body["reply"]
     assert reply["status"] == "results"
     assert reply["products"] == [{"id": 101}, {"id": 102}]
-    # catalog.cards present → LookupError on fake ids → soft-fail cards=[]
+    # Fake ids are unknown to the (MagicMock) DB → one not_found placeholder per id.
     assert isinstance(body["cards"], list)
-    assert body["cards"] == []
+    assert body["cards"] == [
+        {"id": 101, "placeholder": "not_found"},
+        {"id": 102, "placeholder": "not_found"},
+    ]
 
 
 def test_web_json_error(
@@ -772,7 +775,7 @@ def test_web_003_card_price(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """[WEB-003-card-price] card price formatted with ₽."""
-    from api.routes_chat import format_price_rub
+    from api.chat_view import format_price_rub
 
     assert format_price_rub("45999.00") == "45 999 ₽"
     assert format_price_rub(1200) == "1 200 ₽"
@@ -806,12 +809,37 @@ def test_web_003_card_price(
     assert "45 999 ₽" in page.text
 
 
+def _stub_results_snapshot(
+    monkeypatch: pytest.MonkeyPatch, snapshot_ids: list[int]
+) -> None:
+    """Stub the snapshot re-query seams (the test runtime DB is a MagicMock)."""
+
+    def _fake_find(
+        _session: Any,
+        _category: str,
+        _filters: Any,
+        *,
+        availability_order: list[str] | None = None,
+        limit: int = 20,
+    ) -> tuple[int, list[int]]:
+        del availability_order
+        return (len(snapshot_ids), snapshot_ids[:limit])
+
+    def _fake_load(_factory: Any, ids: list[int]) -> list[dict[str, Any]]:
+        return [{"id": i, "name": f"Товар #{i}", "attributes": {}} for i in ids]
+
+    monkeypatch.setattr("api.chat_view.find_product_ids", _fake_find)
+    monkeypatch.setattr("api.chat_view.load_cards", _fake_load)
+
+
 def test_web_003_results_table(
     traces_dir: Path,
     session_store: MemorySessionStore,
     stub_catalog: StubCatalog,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """[WEB-003-results] GET /results/{token} table + pagination from web.yaml knobs."""
+    _stub_results_snapshot(monkeypatch, list(range(11, 19)))
     cfg = WebConfig(
         session_ttl_seconds=7200,
         max_history_messages=50,
@@ -861,12 +889,14 @@ def test_web_003_results_ttl(
     traces_dir: Path,
     session_store: MemorySessionStore,
     stub_catalog: StubCatalog,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """[WEB-003-results-ttl] snapshot expires per results_snapshot_ttl_seconds."""
     import time
 
     from api.results_store import ResultsSnapshotStore
 
+    _stub_results_snapshot(monkeypatch, [1, 2, 3, 4, 5, 6])
     store = ResultsSnapshotStore(ttl_seconds=1, max_entries=8)
     cfg = WebConfig(
         session_ttl_seconds=7200,
@@ -1092,7 +1122,7 @@ def test_web_004_results_snapshot_pagination(
         ]
 
     monkeypatch.setattr("api.chat_view.find_product_ids", _fake_find)
-    monkeypatch.setattr("api.chat_view.enrich_cards", _fake_enrich)
+    monkeypatch.setattr("api.chat_view.load_cards", _fake_enrich)
     monkeypatch.setattr("api.chat_service.enrich_cards", _fake_enrich)
 
     cfg = WebConfig(

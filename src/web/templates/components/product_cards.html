@@ -6,6 +6,16 @@
 {% if cards %}
   <ul class="cards">
     {% for card in cards %}
+      {% if card.placeholder is defined and card.placeholder %}
+      <li class="card card--unavailable">
+        <div class="card__name">Товар #{{ card.id }}</div>
+        {% if card.placeholder == "not_found" %}
+          <div class="card__meta">карточка не найдена</div>
+        {% else %}
+          <div class="card__meta">карточка недоступна</div>
+        {% endif %}
+      </li>
+      {% else %}
       <li class="card">
         <div class="card__name">{{ card.name or ("Товар #" ~ card.id) }}</div>
         {% if card.price_display %}
@@ -28,6 +38,7 @@
           </ul>
         {% endif %}
       </li>
+      {% endif %}
     {% endfor %}
   </ul>
 {% elif products %}

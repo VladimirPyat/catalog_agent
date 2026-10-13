@@ -1,17 +1,18 @@
-"""HTML chat view helpers: status line, applied chips, clarify facets, results snapshot rows."""
+"""Помощники представления чата: строка статуса, чипы фильтров, фасеты уточнения, строки снимка результатов."""
 
 from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from agent.models import SessionState
-from api.cards_enrich import enrich_cards
+from api.cards_enrich import PLACEHOLDER_NOT_FOUND, load_cards
 from api.chat_service import ChatMessage
 from catalog.query import PRICE_KEY, Filters, find_product_ids, price_range
 from catalog.taxonomy import Taxonomy
@@ -20,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 
 def format_price_rub(raw: Any) -> str | None:
-    """Format a catalog price string/number as ``45 999 ₽``; None if missing."""
+    """Цена каталога (строка/число) в вид ``45 999 ₽``; ``None``, если цены нет."""
     if raw is None or raw == "":
         return None
     try:
@@ -34,7 +35,7 @@ def format_price_rub(raw: Any) -> str | None:
 
 
 def format_int_grouped(value: Any) -> str:
-    """Integer with spaces as thousands separators."""
+    """Целое число с пробелами между разрядами; нечисловое значение — как строка."""
     try:
         as_int = int(Decimal(str(value)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
     except (InvalidOperation, ValueError, TypeError):
@@ -43,7 +44,7 @@ def format_int_grouped(value: Any) -> str:
 
 
 def clarify_append_text(label: str, value: Any) -> str:
-    """Phrase appended into the chat textarea for a facet value."""
+    """Фраза ``«{label}: {value}»``, дописываемая в поле ввода по значению фасета."""
     return f"{label}: {value}"
 
 
@@ -52,6 +53,7 @@ def _as_filters(applied: Mapping[str, Any]) -> Filters:
 
 
 def category_label(taxonomy: Taxonomy, slug: str | None) -> str | None:
+    """Подпись категории из таксономии; неизвестный slug — сам slug, пустой — ``None``."""
     if not slug:
         return None
     cat = taxonomy.category(slug)
@@ -59,6 +61,7 @@ def category_label(taxonomy: Taxonomy, slug: str | None) -> str | None:
 
 
 def latest_assistant_count(messages: list[ChatMessage], state: SessionState) -> int | None:
+    """Число найденных товаров: ``state.count`` или ``count`` последнего ответа ассистента."""
     if state.count is not None:
         return state.count
     for msg in reversed(messages):
@@ -72,10 +75,13 @@ def db_price_range(
     category: str,
     applied: Mapping[str, Any],
 ) -> tuple[int | float, int | float] | None:
-    """Min/max price for category+applied; None if empty or query cannot run.
+    """Мин/макс цена для категории и применённых фильтров; ``None`` — без цены.
 
-    If applied filters fail validation (e.g. stub keys in tests), fall back to
-    the category-wide range so the status line can still show prices.
+    Две попытки: с фильтрами, затем по всей категории (``{}``), если фильтры
+    непустые. ``ValueError`` (фильтры не прошли проверку ``catalog.query``,
+    например заглушечные ключи) → info-лог и переход к следующей попытке.
+    ``SQLAlchemyError`` → ``logger.exception`` и сразу ``None`` (строка статуса
+    без «по цене»). Прочие исключения пробрасываются.
     """
     filters = _as_filters(applied)
     attempts: list[Filters] = [filters]
@@ -85,15 +91,20 @@ def db_price_range(
         try:
             with session_factory() as session:
                 bounds = price_range(session, category, attempt)
-            if bounds is not None:
-                return bounds
-        except Exception as exc:
+        except ValueError as exc:
             logger.info(
-                "price_range skipped category=%s keys=%s err=%s",
+                "price_range: filters rejected, fallback to category range "
+                "category=%s keys=%s err=%s",
                 category,
-                list(attempt),
+                sorted(attempt),
                 exc,
             )
+            continue
+        except SQLAlchemyError:
+            logger.exception("price_range: DB error category=%s", category)
+            return None
+        if bounds is not None:
+            return bounds
     return None
 
 
@@ -183,7 +194,10 @@ def build_applied_filters(
 
 
 def build_clarify_facets(messages: list[ChatMessage]) -> list[dict[str, Any]]:
-    """Facets only when the latest assistant message is ``clarify``."""
+    """Фасеты-кнопки уточнения; только если последний ответ ассистента — ``clarify``.
+
+    Фасет цены пропускается; каждое значение — ``{label, text}`` для поля ввода.
+    """
     latest = next((m for m in reversed(messages) if m.role == "assistant"), None)
     if latest is None or latest.status != "clarify" or not latest.options:
         return []
@@ -212,8 +226,30 @@ def build_clarify_facets(messages: list[ChatMessage]) -> list[dict[str, Any]]:
 
 
 def rows_from_cards(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Строки таблицы результатов из карточек.
+
+    Заглушка ``placeholder`` → строка «Товар #id — карточка не найдена» /
+    «… — карточка недоступна» без цены, наличия и кода модели.
+    """
     rows: list[dict[str, Any]] = []
     for card in cards:
+        placeholder = card.get("placeholder")
+        if placeholder:
+            note = (
+                "карточка не найдена"
+                if placeholder == PLACEHOLDER_NOT_FOUND
+                else "карточка недоступна"
+            )
+            rows.append(
+                {
+                    "id": card.get("id"),
+                    "name": f"Товар #{card.get('id')} — {note}",
+                    "price_display": None,
+                    "availability": "",
+                    "model_code": "",
+                }
+            )
+            continue
         rows.append(
             {
                 "id": card.get("id"),
@@ -227,6 +263,7 @@ def rows_from_cards(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def rows_from_products(products: list[dict[str, int]]) -> list[dict[str, Any]]:
+    """Строки таблицы только по id товаров (``Товар #id``, без цены и наличия)."""
     return [
         {
             "id": p.get("id"),
@@ -246,38 +283,44 @@ def load_results_snapshot_rows(
     applied: Mapping[str, Any],
     count: int,
     max_rows: int,
-    availability_order: list[str] | None = None,
-    fallback_cards: list[dict[str, Any]] | None = None,
-    fallback_products: list[dict[str, int]] | None = None,
-) -> list[dict[str, Any]]:
-    """Re-query matching ids (capped) and enrich to table rows."""
-    if not category or count <= 0:
-        if fallback_cards:
-            return rows_from_cards(fallback_cards)
-        return rows_from_products(fallback_products or [])
+    availability_order: Sequence[str],
+) -> list[dict[str, Any]] | None:
+    """Перезапросить id (не больше ``min(count, max_rows)``) и собрать строки таблицы.
 
-    limit = min(count, max_rows)
+    Порядок — ``availability_order`` из конфига агента (``config/agent.yaml``).
+    ``None`` = снимок не удался (нет категории, ``count <= 0``, ошибка БД или
+    ``ValueError`` при перезапросе/загрузке карточек, ноль id) — ошибка или
+    предупреждение в логе, вызывающий ничего не сохраняет. Прочие исключения
+    пробрасываются. Отсутствующие карточки — строки-заглушки.
+    """
+    if not category or count <= 0:
+        logger.warning(
+            "results snapshot skipped: category=%s count=%s", category, count
+        )
+        return None
+
     filters = _as_filters(applied)
-    order = availability_order or ["in_stock", "on_order", "out_of_stock"]
     try:
         with session_factory() as session:
             _total, ids = find_product_ids(
                 session,
                 category,
                 filters,
-                availability_order=order,
-                limit=limit,
+                availability_order=list(availability_order),
+                limit=min(count, max_rows),
             )
-    except Exception:
+        cards = load_cards(session_factory, ids)
+    except (SQLAlchemyError, ValueError):
         logger.exception(
-            "find_product_ids for results snapshot failed category=%s",
+            "results snapshot failed category=%s keys=%s",
             category,
+            sorted(filters),
         )
-        if fallback_cards:
-            return rows_from_cards(fallback_cards)
-        return rows_from_products(fallback_products or [])
+        return None
 
-    cards = enrich_cards(session_factory, ids)
-    if cards:
-        return rows_from_cards(cards)
-    return rows_from_products([{"id": i} for i in ids])
+    if not ids:
+        logger.warning(
+            "results snapshot: no ids category=%s count=%s", category, count
+        )
+        return None
+    return rows_from_cards(cards)

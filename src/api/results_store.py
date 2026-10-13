@@ -1,4 +1,4 @@
-"""In-memory snapshots of result sets for the HTML results table (TTL + cap)."""
+"""In-memory снимки выборок для HTML-таблицы результатов (TTL + предел числа снимков)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from typing import Any
 
 @dataclass
 class ResultsSnapshot:
-    """One stored result page set for `GET /results/{token}`."""
+    """Один сохранённый снимок строк для `GET /results/{token}`."""
 
     token: str
     conversation_id: str
@@ -23,7 +23,7 @@ class ResultsSnapshot:
 
 @dataclass
 class ResultsSnapshotStore:
-    """Process-local store; eviction on access by TTL and max entry count."""
+    """Хранилище в памяти процесса; вытеснение при доступе по TTL и по числу снимков."""
 
     ttl_seconds: int
     max_entries: int
@@ -38,7 +38,7 @@ class ResultsSnapshotStore:
         count: int,
         category: str | None = None,
     ) -> str:
-        """Store a snapshot; return opaque token."""
+        """Сохранить снимок и вернуть непрозрачный токен."""
         token = secrets.token_hex(16)
         snap = ResultsSnapshot(
             token=token,
@@ -55,7 +55,7 @@ class ResultsSnapshotStore:
         return token
 
     def get(self, token: str) -> ResultsSnapshot | None:
-        """Return snapshot or None if missing / expired."""
+        """Вернуть снимок по токену или ``None``, если его нет или он просрочен."""
         if not token:
             return None
         with self._lock:
