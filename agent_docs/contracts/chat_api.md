@@ -1,12 +1,13 @@
 # Contract: chat_api
 
-Status: REFINED in stage S3 (2026-10-11); S3 UI pack fix_006 (2026-10-12); CR-001 fix_005 (2026-10-11). Awaiting TEST_PASS on fix packs → STABLE.
+Status: REFINED in stage S3 (2026-10-11); S3 UI pack fix_006 (2026-10-12); fix_008 chip toggles / category label / console logging (2026-10-13); CR-001 fix_005 (2026-10-11). Awaiting TEST_PASS on fix packs → STABLE.
 Changelog:
 - S3 Phase A (2026-10-11): channel-agnostic ChatService; HTML form + JSON; memory sessions; hints; traces; cards enrichment (ticket).
 - S3 Phase B (2026-10-11): locked PRG 303; hints.filters simplified shape; JSON returns `trace_id` only; cards soft-fail.
 - CR-001 / fix_005 (2026-10-11): results snapshot from stored full ids (no soft re-query); per-id card placeholders; price_range expected-only catch; view-service extraction.
 - S3 UI pack / fix_006 (2026-10-12): clarify facets = submit buttons of a POST form (noscript, IMP-8) + JS compose; «Уже учтено» chips cancel → `убери фильтр «…»` text; header «Прайс» link; config `price_list_url` (no local file route — user 2026-10-12).
 - fix_006 Amendment A1 (2026-10-12): status line + «Уже учтено» chips (+ «×», empty state) render only while `SessionState.phase == "search"` (latest reply `clarify`); hidden after `results` — the next query is a new search (`agent_reply` § State). Closes DEF-006-1 as expected behaviour.
+- fix_008 (2026-10-13, user decisions): (A) «Уже учтено» chips = checkbox toggles `remove_filter=<key>` inside the main chat form; removal applied by `ChatService` to the stored `SessionState.applied` before `handle_turn`, only on Submit with text; JSON twin `remove_filters: list[str]`; `убери фильтр «…»` text / `remove_text` / `data-remove-phrase` / separate chips form removed. (B) assistant `ChatMessage.category_label` (taxonomy label of `reply.category`). (C) app console logging at `LOG_LEVEL` (default INFO) on startup.
 
 - Purpose: HTTP and in-process boundary between browsers (and later Telegram) and the S2 agent. Does not change `agent_reply` semantics.
 - Producer: `src/api/` (+ Jinja templates in `src/web/`). Consumer: browser, TestClient; future bot adapters.
@@ -15,10 +16,13 @@ Changelog:
 ## ChatService (in-process)
 
 ```
-handle(channel: str, conversation_id: str, text: str) -> ChatTurnResult
+handle(channel: str, conversation_id: str, text: str, *, allow_empty: bool = False,
+       remove_filters: Sequence[str] | None = None) -> ChatTurnResult
 reset(channel: str, conversation_id: str) -> None
 get_messages(channel: str, conversation_id: str) -> list[ChatMessage]
 ```
+
+- **`remove_filters` (fix_008):** filter **keys** (never values) to drop from the stored `SessionState.applied` under the session lock, **before** `handle_turn`. Applied only when the stored `state.phase == "search"`; otherwise ignored. Keys not in `applied` (or blank) are ignored. One INFO log line per call with non-empty `remove_filters`: removed keys, ignored keys, phase (conversation id truncated to 8 chars; no filter values). Empty-text rejection (`EmptyTextError`) happens before the lock — no removal without a turn. `count` / `ids` / `options` are left as they are; the agent re-searches on this turn (refine: `Current filters` = the reduced `applied`; all removed → no `Current filters` prefix, agent behaviour unchanged).
 
 - `channel`: `"web"` now; other values reserved (e.g. `"telegram"`).
 - Loads/creates `SessionState`, calls `handle_turn(text, session, runtime)`, persists updated state + visible history, enriches product ids → cards, optionally attaches a trace summary for the HTML path.
@@ -31,7 +35,7 @@ get_messages(channel: str, conversation_id: str) -> list[ChatMessage]
 {
   "reply": { "...": "AgentReply fields" },
   "cards": [{"id": 0, "name": "", "price": "", "availability": "", "model_code": null, "attributes": {}}],
-  "messages": [{"role": "user|assistant", "text": "", "status": null, "reason": null, "trace_id": null, "cards": [], "options": []}],
+  "messages": [{"role": "user|assistant", "text": "", "status": null, "reason": null, "trace_id": null, "cards": [], "options": [], "category_label": null}],
   "hints": {
     "categories": [{"slug": "", "label": "", "product_count": 0}],
     "filters": []
@@ -42,6 +46,7 @@ get_messages(channel: str, conversation_id: str) -> list[ChatMessage]
 - `cards` / per-message `cards`: see § Card enrichment. Length aligns with requested product ids when enrichment runs (placeholders for missing ids); empty only when there are no product ids.
 - `hints.filters`: empty unless session is in search phase with a category; shape **locked** — `[{key, label, values: [{value, count}]}]` (from last `options` or simplified taxonomy).
 - `messages`: last N turns (`max_history_messages` from `config/web.yaml`).
+- `messages[].category_label` (fix_008): on **assistant** messages = taxonomy `label` of `reply.category` (e.g. `"Процессоры"`); `null` for user messages, when `reply.category` is null, or when the slug is not in the taxonomy. `reply` (`AgentReply`) is unchanged — `reply.category` stays the slug. The same label is used inside `reply.message` (`agent_reply` § Message templates).
 
 ## Card enrichment (CR-001 / fix_005)
 
@@ -77,8 +82,8 @@ Catch **expected** validation / bad-filter errors only (`ValueError` and documen
 |---|---|---|---|
 | GET | `/health` | — | `{"status":"ok"}` |
 | GET | `/` | — | HTML chat page (history + hints from cookie session) |
-| POST | `/` | form: `text` (required) | **PRG:** 303 redirect to `GET /` after one turn |
-| POST | `/v1/chat` | JSON `{"text":"…"}` + cookie or `X-Conversation-Id` | JSON `ChatTurnResult` (or `{reply, cards, messages, hints}`) |
+| POST | `/` | form: `text` (required), `remove_filter` (optional, repeated; filter keys — fix_008) | **PRG:** 303 redirect to `GET /` after one turn; empty `text` → 400 page, no removal |
+| POST | `/v1/chat` | JSON `{"text":"…", "remove_filters": ["brand"]}` (`remove_filters` optional, default `[]` — fix_008) + cookie or `X-Conversation-Id` | JSON `ChatTurnResult` (or `{reply, cards, messages, hints}`) |
 | POST | `/v1/session/reset` | — | clears session; new id via Set-Cookie; `{"ok": true}` |
 | GET | `/v1/hints` | — | `{categories, filters}` for current session |
 | GET | `/v1/traces/{trace_id}` | — | trace summary JSON (see below) or 404 |
@@ -97,19 +102,26 @@ Same field name as the free-text box (`text`) so one form handler serves both.
 
 **Progressive enhancement (fix_006, IMP-8):** facet values are `<button type="submit" name="text" value="{label}: {value}" data-append="…">` inside one `POST /` form (`data-clarify-compose`). Without JS a click sends the turn. With JS `clarify_compose.js` prevents the submit and appends the phrase into `#chat-text`; only the main Submit sends one turn (multi-select by composing).
 
-### Applied chips → removal text (fix_006)
+### Applied chips → removal toggles (fix_006, reworked in fix_008)
 
 - «Уже учтено» chips are built server-side from `SessionState.applied` (the same `applied` the agent returned in the last turn). No client-side filter state.
 - **Visibility (A1):** the selection block — status line, chips with «×», empty state «фильтры пока не заданы» — renders only while `SessionState.phase == "search"` (latest assistant reply `clarify`, next turn is a refine with `Current filters`). After `results` / `error` / classifier refusals (`phase == "classify"`) it is hidden; JSON `reply.applied` is unaffected.
-- Each chip: `{key, label, value, remove_text}`; `remove_text = "убери фильтр «{label}: {value}»"`.
-- Chip cancel = `<button type="submit" name="text" value="{remove_text}" data-remove-phrase="…">` inside a `POST /` form (`data-filters-compose`); with JS the phrase is appended into `#chat-text` instead of submitting.
-- The agent receives only plain text; dropping the filter relies on the existing refine rule (`Current filters` + «убери …») in the search prompts. No structured filter API.
+- Each chip view model: `{key, label, value}` (fix_008: no `remove_text`).
+- **Markup (fix_008):** chips live **inside the main chat form** (`form.chat-form`, the one with `#chat-text` and «Отправить»), in a `<fieldset class="applied-filters">`. Each chip has `<input type="checkbox" name="remove_filter" value="{key}">` (unchecked by default) styled via CSS as the «×» (`<label for=…>`); checked = chip shown struck-through/dimmed = «remove on send». Clicking again un-checks. Works without JS; no JS handler for chips.
+- Nothing is sent and nothing is written into the textarea when «×» is clicked. Removal happens only when the user submits the form with non-empty text: `POST /` carries `remove_filter=<key>` per checked chip → `ChatService.handle(..., remove_filters=…)` (§ ChatService).
+- No separate chips form, no `data-filters-compose`, no `data-remove-phrase`, no `убери фильтр «…»` text from the UI. The agent still receives only the user's plain text; the reduced `applied` reaches it through the existing `Current filters` injection.
+- Clarify facet buttons (`data-append`, § Clarify button → text) are unchanged.
 
 ### Price list link (fix_006, local/dev QA)
 
 - Config key `price_list_url` (external `http(s)://` URL, Google Sheets copy) in `config/web.yaml`; empty = no link.
 - Header (every page via `base.html`): «Прайс» → `price_list_url` (`target="_blank"`, `rel="noopener noreferrer"`).
 - No local file-serving route (user 2026-10-12). Whether to blank the URL on a public host → ticket `s3_1_deploy.md`.
+
+### Console logging (fix_008)
+
+- On app startup (`lifespan`) the app configures the **root** logger once: one stream handler to the current `sys.stderr`, format `%(asctime)s %(levelname)s %(name)s: %(message)s`, level from env `LOG_LEVEL` (default `INFO`; invalid value → `INFO` + a warning). Idempotent (named handler; repeated calls / reloads add no duplicates). uvicorn's own loggers (`uvicorn`, `uvicorn.error`, `uvicorn.access`) are not touched.
+- No secrets in log lines (no API keys, no filter values in the removal log; conversation id truncated). File logging / rotation / JSON logs → ticket `s3_app_logging.md` (stage 3.1).
 
 ### Trace summary
 

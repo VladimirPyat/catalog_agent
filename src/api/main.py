@@ -25,6 +25,7 @@ from api.deps import (
 from api.results_store import ResultsSnapshotStore
 from api.routes_chat import router as chat_router
 from api.web_config import WebConfig
+from core.log_setup import configure_logging
 from core.settings import PROJECT_ROOT, load_provider_keys_from_dotenv
 
 logger = logging.getLogger(__name__)
@@ -67,6 +68,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        configure_logging()
         rt = injected_runtime
         factory = injected_factory
         if rt is None:

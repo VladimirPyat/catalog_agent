@@ -8,6 +8,7 @@ Changelog:
 - S3 Phase A (2026-10-11): document real `options` shape (= `get_options` facets); UI maps facets → plain user text (no agent change); show-as-is still deferred.
 - CR-001 / fix_005 (2026-10-11): error paths reset search memory; trace write failure → public `error`; full vs public product ids (results snapshot).
 - fix_007 (2026-10-12): Refine rule made explicit — no classifier call on a refine turn; rollback of the classify-first refine from commit `a57baa4` (ticket `s3_agent_category_switch`, «BUG-004» in the commit message). `clarify_used` reset on category switch kept via the zero-filters → `_reset_for_reclassify` path.
+- fix_008 (2026-10-13): message templates `clarify/too_many`, `clarify/empty`, `results` name the category by its taxonomy **label** (§ Message templates). Text only — statuses, reasons, decisions and the reply shape unchanged.
 
 - Purpose: the single shape the agent returns to the UI (S3), live tests, and later eval (S4).
 - Producer: `src/agent/` orchestrator. Consumers: api/web (S3), `tests/live/`, eval runner (S4).
@@ -32,6 +33,18 @@ Changelog:
 
 Rules:
 - `message` is always a **template** chosen by code from `status` (+ `reason`). The LLM does not author user-facing prose in S2.
+
+### Message templates with category (fix_008)
+
+`render_message(status, *, reason, count, categories, category_label)`; `finish_reply` passes `category_label` = taxonomy `label` of `state.category` at finish time (never the slug). Phrase `в категории «{label}»` is inserted only when the label is non-empty; otherwise the text is the pre-fix_008 wording (never `«—»`).
+
+| status / reason | With label | Without label |
+|---|---|---|
+| `clarify` / `too_many` | `Найдено 283 позиций в категории «Процессоры» — слишком много для удобного выбора. Уточните фильтры или сузьте запрос.` | `Найдено 283 позиций — слишком много …` (unchanged) |
+| `clarify` / `empty` | `По выбранным фильтрам в категории «Процессоры» ничего не найдено. Измените условия поиска (категория и применённые фильтры сохранены в ответе).` | unchanged |
+| `results` | `Найдено 12 позиций в категории «Процессоры». Ниже подходящие товары из каталога.` | `Найдено 12 позиций. Ниже …` (unchanged) |
+
+Other templates unchanged. Eval compares statuses, not message text.
 - `products` = executor ids only (enriched to cards in S3 via catalog tickets). Never model-invented.
 - `applied` / `count` / `category` filled when a search ran (incl. empty/too_many); required in logs/API for empty searches.
 - `options` for `clarify` (especially `too_many`) are the **`get_options` facet list** (see below), not flat `{label,value,count}` rows. Else `[]`.
