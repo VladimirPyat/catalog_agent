@@ -83,7 +83,19 @@ Layout: `src/` holds the runtime modules as top-level packages (`core`, `db`, `c
 |---|---|---|---|
 | `dev/` | development-only Python packages; run as `uv run python -m dev.<pkg>…` | @Coder | tracked |
 | `dev/catalog_build/` | price list → CSV → attribute extraction → DB import → `taxonomy.json` build | @Coder | tracked |
-| `dev/eval/` | eval dataset tools (normalize, pre-label, review export/apply, freeze), runner, metrics, mutation check | @Coder | tracked |
+| `dev/eval/` | eval dataset tools (fill-oracle, validate, freeze), SQL oracle over CSV, runner/scorer/report, Colab bundle builder; uses `catalog.lookup` for id→SKU / product rows | @Coder | tracked |
+| `dev/colab_eval/` | Colab eval package: tracked notebook + generated `catalog_agent/` tree the user copies to Google Drive (`MyDrive/catalog_agent`) | @Coder (notebook); `dev.eval bundle` (generated tree) | notebook tracked; `dev/colab_eval/catalog_agent/` ignored |
+| `dev/colab_eval/catalog_agent/` | Generated Colab bundle (runtime `src/` copy, config, `dev/eval`, catalog CSV/DB, dataset); not a second source tree | `dev.eval bundle` + user (results on Drive) | ignored |
+
+**Deploy (stage 3.1)**
+
+| Folder | Purpose | Writer | Git |
+|---|---|---|---|
+| `Dockerfile`, `compose.yaml`, `Caddyfile`, `.dockerignore` (root files) | image build (builder makes `catalog.db` from tracked CSV), app + Caddy services, reverse proxy | @Coder | tracked |
+| `scripts/deploy/` | container entrypoint (`entrypoint.sh`: provider probe → uvicorn) | @Coder | tracked |
+| `.github/workflows/` | GitHub Actions: `deploy.yml` (manual «Deploy»: SSH → `git pull` → `docker compose up -d --build`) | @Coder | tracked |
+
+Production traces and Caddy data live in named Docker volumes; the server `.env` sits in the repo root on the server (not tracked) and is passed to the app via `env_file`.
 
 **Config (`config/`)**
 
@@ -124,7 +136,7 @@ Layout: `src/` holds the runtime modules as top-level packages (`core`, `db`, `c
 |---|---|---|---|
 | `docs/` | spec + source price lists (`1sm_price.xlsx`, 2018 `.xls` example) | human | tracked |
 
-Not used: `models/` (until local LLM, post-MVP), `notebooks/`, `deploy/`, root `static/`.
+Not used: `models/` (until local LLM, post-MVP), `notebooks/`, `deploy/` (deploy files live in the root), root `static/`.
 
 **Constraints:**
 1. Write only where this file (or a current instruction per item 5) grants your role; anything else → ask the user / `BLOCKED.md`, do not mkdir first.

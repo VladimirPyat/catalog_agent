@@ -1,48 +1,48 @@
-# User-specific stuff
+# Build context for Dockerfile. Kept: src/, dev/ (builder only), config/, alembic/, alembic.ini,
+# data/catalog_ready/*.csv, scripts/deploy/, pyproject.toml, uv.lock, Caddyfile.
+
+# VCS, CI, local tooling
+.git
+.github
+.venv
+.cache
+.trash
+.cursor
+.pytest_cache
+.ruff_cache
+.mypy_cache
+**/__pycache__
+*.pyc
+
+# Secrets
+.env
+.env.*
+
+# Not part of the image
+docs/
+agent_docs/
+manuals/
+tests/
+dev/colab_eval/
+_migration/
+
+# Generated / runtime data
+data/db/
+data/taxonomy/
+data/traces/
+data/tmp/
+data/eval/
+data/catalog_ready/reports/
+*.log
+*.db
+*.sqlite*
+
+# IDE / OS
 .idea/
+.vscode/
 .gigaide/
-
-# Gradle
-.gradle/
-/build/
-
-
-# IDE-specific files
 *.iml
 *.ipr
 *.iws
-
-# OS generated files
 .DS_Store
 Thumbs.db
-
-# Logs and databases
-*.log
-*.sql
-*.sqlite
-
-# Node.js
-node_modules/
-.next/
-
-
-# Python
-__pycache__
-*.pyc
-.pytest_cache
-
-#cursor
-.cursor/indexing.db
-.cursor/*.tmp
-.cursor/*.lock
-
-docs/
-
-# environment
-.venv/
-
-# secrets
-.env
-
-_data
-_out

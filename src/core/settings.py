@@ -51,9 +51,14 @@ def load_provider_keys_from_dotenv(*, env_file: Path | None = None) -> None:
 
 
 class Settings(BaseSettings):
-    """Настройки приложения; значения берутся из переменных окружения и `.env`."""
+    """Настройки приложения; значения берутся из переменных окружения и `.env`.
+
+    ``quota_ip_salt`` (``QUOTA_IP_SALT``) — соль для хеша IP в дневном лимите;
+    необязательна, значение никогда не логируется.
+    """
 
     database_url: str = "sqlite:///data/db/catalog.db"
+    quota_ip_salt: str = ""
 
     model_config = SettingsConfigDict(
         # The agent sandbox masks .env (unreadable); fall back to env vars and defaults.

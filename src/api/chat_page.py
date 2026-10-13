@@ -18,6 +18,7 @@ from api.chat_view import (
 )
 from api.http_common import (
     chat_service,
+    client_ip,
     session_factory,
     taxonomy,
     traces_dir,
@@ -73,6 +74,8 @@ def chat_page_context(
     Лента — newest-first, карточки с ``price_display``; трассы по ``trace_id``
     (если включена панель); фасеты ``clarify``; строка статуса выборки с
     диапазоном цен из БД; чипы «Уже учтено». ``banner`` — текст баннера ошибки.
+    ``quota_status`` — счётчик лимита для шапки (или ``None``),
+    ``max_message_chars`` — ``maxlength`` поля ввода.
     """
     service = chat_service(request)
     config = web_config(request)
@@ -116,4 +119,6 @@ def chat_page_context(
         "selection_status": selection_status,
         "applied_filters": applied_filters,
         "conversation_id": conversation_id,
+        "quota_status": service.quota_status(client_ip(request)),
+        "max_message_chars": config.max_message_chars,
     }

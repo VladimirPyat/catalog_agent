@@ -1,6 +1,6 @@
 # Ticket / stage stub: S3.1 — deploy hardening
 
-Status: DRAFT (2026-10-11, @Planner) — **after** local S3 UI works. Origin: S3 answer Q12.
+Status: PLANNED in `agent_docs/plans/stage_3_1.md` (2026-10-13; the plan is the SSOT, the sketch below is superseded: in-memory quota of user requests, Caddy). Was: DRAFT (2026-10-11, @Planner) — **after** local S3 UI works. Origin: S3 answer Q12.
 Not a masterplan stage row yet — @Architect may promote to roadmap when the user is ready.
 
 ## Goal

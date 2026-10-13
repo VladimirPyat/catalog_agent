@@ -355,6 +355,8 @@ def test_fix005_snap_ok(
         page = client.get("/")
         t1 = client.get(f"/results/{token}")
         t3 = client.get(f"/results/{token}?page=3")
+        owner = client.cookies.get("conversation_id")
+    assert owner
     assert "Открыть все 8 в таблице" in page.text
     assert f"/results/{token}" in page.text
     assert t1.status_code == 200 and t3.status_code == 200
@@ -365,8 +367,9 @@ def test_fix005_snap_ok(
     assert "стр. 3" in t3.text
     assert "Карта 7" in t3.text and "Карта 8" in t3.text
     assert "Карта 9" not in t3.text
-    snap = store.get(token)
+    snap = store.get(token, conversation_id=owner)
     assert snap is not None and len(snap.rows) == 8
+    assert store.get(token, conversation_id="someone-else") is None
 
 
 @pytest.mark.parametrize(

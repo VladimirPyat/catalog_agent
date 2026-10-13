@@ -12,6 +12,7 @@
     <div class="site-header__inner">
       <a class="site-brand" href="{{ url_for('chat_get') }}">Каталог комплектующих</a>
       {% include "components/price_list_link.html" %}
+      {% if quota_status is defined and quota_status %}<span class="site-header__quota">Осталось запросов сегодня: {{ quota_status.remaining }} из {{ quota_status.limit }}</span>{% endif %}
       {% block header_actions %}{% endblock %}
     </div>
   </header>

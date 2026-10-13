@@ -54,13 +54,20 @@ class ResultsSnapshotStore:
             self._trim_unlocked()
         return token
 
-    def get(self, token: str) -> ResultsSnapshot | None:
-        """Вернуть снимок по токену или ``None``, если его нет или он просрочен."""
-        if not token:
+    def get(self, token: str, *, conversation_id: str | None) -> ResultsSnapshot | None:
+        """Вернуть снимок по токену владельцу ``conversation_id``.
+
+        ``None``, если снимка нет, он просрочен или принадлежит другому диалогу
+        (чужой снимок неотличим от отсутствующего).
+        """
+        if not token or not conversation_id:
             return None
         with self._lock:
             self._evict_unlocked()
-            return self._entries.get(token)
+            snap = self._entries.get(token)
+        if snap is None or snap.conversation_id != conversation_id:
+            return None
+        return snap
 
     def _evict_unlocked(self) -> None:
         now = time.monotonic()

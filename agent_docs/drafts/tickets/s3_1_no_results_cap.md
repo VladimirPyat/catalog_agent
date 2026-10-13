@@ -1,6 +1,6 @@
 # Ticket: cap on consecutive user turns without results (category-switch loop guard)
 
-Status: DRAFT (2026-10-13) — stage 3.1, together with the per-IP call quota. Origin: user UI test after `efa325e` (loop hypothesis confirmed).
+Status: PLANNED in `agent_docs/plans/stage_3_1.md` § 2.3–2.4 (2026-10-13; quota unit = user request, not LLM call). Was: DRAFT (2026-10-13) — stage 3.1, together with the per-IP call quota. Origin: user UI test after `efa325e` (loop hypothesis confirmed).
 
 ## Problem
 
@@ -14,6 +14,7 @@ Within a category the agent may clarify only once (`clarify_used`), then results
 - Value configurable (YAML), default 4.
 - Placement: around the agent (chat service / middleware layer), not inside `handle_turn` — no agent business-logic change, eval (`handle_turn` direct) unaffected. Forced output marked in the message/trace (`reason=forced`) and logged.
 - Reset by «Очистить диалог».
+- Stage 3.1 planning deviation (2026-10-13, @Planner): `bad_input` (whitespace-only) does **not** reset the counter — otherwise whitespace messages would bypass the cap inside a free open quota request; `error` does not change it either. Exact rules → `contracts/chat_api.md` § No-results loop cap.
 
 ## Dependency
 

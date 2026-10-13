@@ -9,3 +9,12 @@ results_snapshot_max_entries: 64
 results_table_page_size: 20
 results_snapshot_max_rows: 500
 price_list_url: "https://docs.google.com/spreadsheets/d/1h0v1a_UH94fW2rMM3jSgvZ0m-cRvkzXl/edit?usp=drive_link&ouid=100175021468320567916&rtpof=true&sd=true"
+# Stage 3.1 (public deploy); prod values live in config/web.prod.yaml.
+daily_requests_per_ip: 0
+show_quota_counter: false
+quota_timezone: "Europe/Moscow"
+max_message_chars: 250
+max_clarify_streak: 4
+cookie_secure: false
+openapi_enabled: true
+json_api_enabled: true

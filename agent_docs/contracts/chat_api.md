@@ -1,7 +1,8 @@
 # Contract: chat_api
 
-Status: REFINED in stage S3 (2026-10-11); S3 UI pack fix_006 (2026-10-12); fix_008 chip toggles / category label / console logging (2026-10-13); CR-001 fix_005 API-only (rev 2026-10-13). Awaiting TEST_PASS on fix_005 → STABLE.
+Status: REFINED in stage 3.1 (2026-10-13, § Stage 3.1 — public deploy); before: REFINED in stage S3 (2026-10-11); fix_006 (2026-10-12); fix_008 (2026-10-13); CR-001 fix_005 API-only TEST_PASS (2026-10-13). STABLE after stage 3.1 TEST_PASS.
 Changelog:
+- Stage 3.1 (2026-10-13, user ✅): request quota per IP (MSK day, salted hash, in memory) + header counter in test mode; no-results loop cap (`max_clarify_streak`, ticket `s3_1_no_results_cap`); message length cut; results ownership; trace route gated by `show_trace_panel`; Origin/Referer check on POST; cookie `Secure` flag; OpenAPI and JSON API flags; config path from `WEB_CONFIG_PATH`; traces-dir writability check at startup (CR-001 IMP-2, API part).
 - S3 Phase A (2026-10-11): channel-agnostic ChatService; HTML form + JSON; memory sessions; hints; traces; cards enrichment (ticket).
 - S3 Phase B (2026-10-11): locked PRG 303; hints.filters simplified shape; JSON returns `trace_id` only; cards soft-fail.
 - CR-001 / fix_005 (2026-10-11, superseded 2026-10-13): stored-full-ids snapshot design → moved to ticket `s4_agent_cleanup_cr001` (agent part of IMP-4).
@@ -96,9 +97,9 @@ Two attempts: applied filters, then `{}` when filters are non-empty.
 | POST | `/v1/session/reset` | — | clears session; new id via Set-Cookie; `{"ok": true}` |
 | GET | `/v1/hints` | — | `{categories, filters}` for current session |
 | GET | `/v1/traces/{trace_id}` | — | trace summary JSON (see below) or 404 |
-Cookie: `conversation_id` (UUID, HttpOnly, SameSite=Lax, Path=/). Missing cookie → create.
+Cookie: `conversation_id` (UUID, HttpOnly, SameSite=Lax, Path=/; `Secure` when `cookie_secure: true` — stage 3.1). Missing cookie → create.
 
-Bind default: `127.0.0.1:8080`. No auth in S3.
+Bind default: `127.0.0.1:8080`. No auth in S3. Stage 3.1 gates (flags, quota, Origin check, ownership) → § Stage 3.1 — public deploy.
 
 ### Clarify button → text
 
@@ -157,9 +158,69 @@ Read-only scan of `data/traces/*.jsonl`. No secrets. Compact `result` (ids trunc
 | Case | HTTP | Body / page |
 |---|---|---|
 | Empty text on JSON chat | 400 | `{"detail":"…"}` (agent may also return `bad_input` if called — prefer not calling) |
-| Unknown trace_id | 404 | `{"detail":"not found"}` |
+| Unknown trace_id (or `show_trace_panel: false`) | 404 | `{"detail":"not found"}` |
+| Quota exhausted (3.1) | 429 | HTML chat page with banner / `{"detail":"…"}` |
+| Foreign `Origin` / `Referer` on POST (3.1) | 403 | short text / `{"detail":"…"}` |
+| JSON API disabled (3.1) | 404 | FastAPI default `{"detail":"Not Found"}` |
 | Agent `status=error` | 200 | normal ChatTurnResult with error template (not 5xx) |
 | Unhandled server fault | 500 | generic message; details in process log only |
+
+## Stage 3.1 — public deploy
+
+All rules apply to both chat entrypoints (`POST /` and, when enabled, `POST /v1/chat`); both go through `ChatService.handle`.
+
+### Request quota (per IP, per day)
+
+- **Unit = one user request** = the user's search from its first message until a result is shown (products, or an empty result), not LLM calls.
+- `ChatService.handle(..., client_ip: str | None = None)`; quota object `DailyRequestQuota` (`src/api/quota.py`) injected into `ChatService` (clock injectable for tests). Key = `hmac_sha256(QUOTA_IP_SALT, ip).hexdigest()` + quota date (`datetime.now(ZoneInfo(quota_timezone)).date()`). Raw IP is never stored or logged. Counters of past dates are dropped on access. `client_ip` = `request.client.host` (real client IP behind Caddy via uvicorn `--proxy-headers`); `None` → key `"unknown"`.
+- API-side session fields (in `_StoredSession`, **not** `SessionState`): `request_open: bool = False`, `clarify_streak: int = 0`.
+- Per turn, under the session lock, after `EmptyTextError` and filter removals:
+  1. `normalized == ""` (whitespace-only → agent `bad_input`): never charged; `request_open` and `clarify_streak` unchanged.
+  2. else if `not request_open`: `quota.try_consume(key)`; false → raise `QuotaExceededError` **before** `handle_turn` (no LLM call, no history change). Disabled quota (`daily_requests_per_ip == 0`) always succeeds and stores nothing.
+  3. after `handle_turn` (and after the loop cap below), update by the final reply:
+     - `clarify` with reason `too_many` / `rephrase` → `request_open = True`;
+     - `results` (incl. forced), `clarify` reason `empty`, `clarify` reason `forced`, refusals (`out_of_scope`, `category_unsupported`, `multiclass_unsupported`, `abuse_suspect`) → `request_open = False`;
+     - `error` → `request_open = True` (the charge stays; the retry is free);
+     - `bad_input` → unchanged.
+- `ChatService.reset` drops the session → `request_open = False`, `clarify_streak = 0`.
+- `remaining(client_ip) -> tuple[int, int] | None` (remaining, limit); `None` when the quota is disabled.
+- HTTP: `QuotaExceededError` → `POST /`: chat page with banner «Лимит запросов на сегодня исчерпан ({limit}). Попробуйте завтра.» status 429 (no PRG); `POST /v1/chat`: 429 `{"detail": "<same text>"}`. Cookie handling as for other errors.
+- Header counter: when `show_quota_counter` and the quota is enabled, the chat page context has `quota_status = {"remaining": N, "limit": M}` and `base.html` renders «Осталось запросов сегодня: N из M» in the header (guard `quota_status is defined and quota_status`, templates use StrictUndefined). Other pages (results table) show no counter. **Not** added to JSON.
+- Salt: `QUOTA_IP_SALT` (`core.settings.Settings.quota_ip_salt`, env or `.env`) is optional. Empty → a random salt `secrets.token_hex(32)` is generated once per process at startup (counters live in memory and reset on restart anyway, so a per-process salt loses nothing). One INFO line «quota salt: generated» / «quota salt: from env», never the value. (User 2026-10-13: the server `.env` should not need a salt.)
+
+### No-results loop cap (ticket `s3_1_no_results_cap.md`)
+
+- After `handle_turn`: reply `clarify` (any reason) → `clarify_streak += 1`; any other status except `error` / `bad_input` → `clarify_streak = 0`. (`bad_input` must not reset the streak — otherwise whitespace messages would bypass the cap inside a free open request; deviation from the ticket, recorded there.)
+- When `max_clarify_streak > 0` and the streak reaches it, the service replaces the reply (same `trace_id`; agent trace JSONL unchanged) and resets the streak to 0:
+  - state category set → `find_product_ids(session, category, applied, availability_order=runtime.config.availability_order, limit=runtime.config.max_ids)`; total > 0 → `AgentReply(status="results", reason="forced", message=…, category, applied, count=total, products=[{"id": i}…], state=…)`, new state = previous state with `phase="classify"`, `clarify_used=False`, `count=total`, `ids=ids`, `options=[]` (category / applied kept — same as after a normal `results`). Message: «Уточнения не помогли сузить выбор. Показываю, что нашлось{in_category} по текущим фильтрам: {count} позиций.» (`in_category` = ` в категории «{label}»` or `""`).
+  - no category, total 0, or `ValueError` / `SQLAlchemyError` from the query (logged) → `AgentReply(status="clarify", reason="forced", message="Не получилось подобрать товары по этим уточнениям. Начните, пожалуйста, новый запрос.", products=[], options=[])`, state reset to `SessionState(mode=<previous mode>)`.
+  - one INFO log line `loop_cap forced conv=<8 chars> category=<slug> count=<n>` (no filter values).
+- Cards / results table for the forced `results` follow the normal path (enrich, `maybe_store_results_table`). HTML shows `results / forced`.
+- `handle_turn` and the eval runner are unaffected (D-028).
+
+### Message length
+
+- `max_message_chars` (default 250): `<textarea maxlength=…>`; `clarify_compose.js` truncates the composed text to the textarea `maxLength`; `ChatService.handle` cuts `normalized[:max_message_chars]` before anything else (no error, applies to both entrypoints and to `EmptyTextError` semantics unchanged).
+
+### Results ownership and trace route
+
+- `ResultsSnapshotStore.get(token, *, conversation_id)` returns the snapshot only when `snap.conversation_id == conversation_id`; `GET /results/{token}` passes the cookie id (no cookie → 404 page). Mismatch is indistinguishable from unknown/expired (same 404 page).
+- `GET /v1/traces/{trace_id}` → 404 `{"detail": "not found"}` when `show_trace_panel` is false (route stays registered).
+
+### POST origin check (CSRF)
+
+- For every `POST` (`/`, `/session/reset`, `/v1/chat`, `/v1/session/reset`): if an `Origin` header is present (and not `"null"`) its host[:port] must equal the request `Host` header; else if `Referer` is present its netloc must equal `Host`; mismatch → 403 (`text/plain` «Запрос с другого сайта отклонён.» for HTML paths, `{"detail": …}` for `/v1/*`). Origin `"null"` → 403. Neither header → allowed (non-browser clients; quota still applies). Implemented once (middleware or dependency) — no per-route copies.
+
+### Flags
+
+- `openapi_enabled: false` → `FastAPI(docs_url=None, redoc_url=None, openapi_url=None)`.
+- `json_api_enabled: false` → `POST /v1/chat`, `POST /v1/session/reset`, `GET /v1/hints` return 404 (`/health` and `/v1/traces/…` are not part of this flag).
+- `cookie_secure: true` → `Secure` on every `conversation_id` Set-Cookie.
+
+### Startup checks (CR-001 IMP-2, API part)
+
+- In `lifespan`, before serving: `traces_dir.mkdir(parents=True, exist_ok=True)` and a probe write+delete of a temp file inside it; `OSError` → `RuntimeError("traces dir is not writable: …")`. Per-turn `write_trace` failures stay logged by the agent (agent-side `error` → ticket `s4_agent_cleanup_cr001`).
+- Explicit `WEB_CONFIG_PATH` pointing to a missing file → fail fast (no silent defaults); unset → current behaviour (`config/web.yaml`, defaults if missing).
 
 ## Config (`config/web.yaml`)
 
@@ -175,7 +236,15 @@ Read-only scan of `data/traces/*.jsonl`. No secrets. Compact `result` (ids trunc
 | `results_table_page_size` | HTML table page size | `20` |
 | `results_snapshot_max_rows` | max ids re-queried for the results table snapshot | `500` |
 | `price_list_url` | external price-list link in the header (`http(s)://` only; `""` = off) | `""` in code; repo `web.yaml` = Google Sheets copy (user 2026-10-11) |
-No API keys in this file.
+| `daily_requests_per_ip` | user requests per IP per day; `0` = unlimited (3.1) | `0` (`web.prod.yaml`: `20`) |
+| `show_quota_counter` | header «Осталось запросов сегодня» — test mode (3.1) | `false` (`web.prod.yaml`: `true`) |
+| `quota_timezone` | IANA zone of the quota day (3.1) | `Europe/Moscow` |
+| `max_message_chars` | textarea `maxlength` + backend cut (3.1) | `250` |
+| `max_clarify_streak` | `clarify` replies in a row before forced output; `0` = off (3.1) | `4` |
+| `cookie_secure` | `Secure` flag on `conversation_id` (3.1) | `false` |
+| `openapi_enabled` | `/docs`, `/redoc`, `/openapi.json` (3.1) | `true` (`web.prod.yaml`: `false`) |
+| `json_api_enabled` | `POST /v1/chat`, `POST /v1/session/reset`, `GET /v1/hints` (3.1) | `true` (`web.prod.yaml`: `false`) |
+No API keys in this file. File path: env `WEB_CONFIG_PATH` (default `config/web.yaml`; relative to the project root). Prod file: tracked `config/web.prod.yaml` (full key set, not a partial overlay).
 
 ## Success check
 
@@ -188,6 +257,7 @@ No API keys in this file.
 
 ## Open points
 
-- Cookie/session binding for traces/results and Secure/CSRF beyond loopback → ticket `s3_1_deploy.md` (not this contract’s MVP gate).
+- Cookie/session binding for traces/results and Secure/CSRF beyond loopback → specified in § Stage 3.1 — public deploy (closes at stage 3.1 TEST_PASS).
+- Public e-shop / intranet hardening (auth, API keys for the JSON API, shared quota store) → ticket `drafts/tickets/s3_1_public_hardening.md`.
 - Noscript clarify POST fallback → specified above (fix_006); closes when fix_006 is TEST_PASS.
-- Hiding the price-list link on a public host → `s3_1_deploy.md`.
+- Price-list link on the public demo: kept (same Google Sheets URL in `web.prod.yaml`); blank it there if needed.

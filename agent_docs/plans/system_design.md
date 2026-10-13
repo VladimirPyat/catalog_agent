@@ -100,6 +100,7 @@ Offline pipeline (S0): price list → CSV → attributes → DB → taxonomy. On
 - Depends on: agent (`handle_turn`, unchanged); db session; catalog filters for hints; cards ticket for UI rows.
 - Success check: TestClient + FakeLLM per public status; form PRG round-trip; manual browser checklist (`manuals/manual_testing.md`). No Playwright in S3.
 - Open points: soft-fail cards; deploy/rate-limit → stage 3.1 ticket; app file logging → separate ticket. Plan → `plans/stage_3.md`. Contract → `chat_api`.
+- Stage 3.1 (REFINED 2026-10-13, plan `plans/stage_3_1.md`): public demo in Docker behind Caddy (one uvicorn worker; sessions/snapshots/quota in memory). Around `handle_turn` in `ChatService`: per-IP daily quota of user requests (salted IP hash, MSK day), no-results loop cap (`reason=forced`), message length cut. HTTP: results ownership, trace route gated, Origin check on POST, `Secure` cookie / OpenAPI / JSON API flags; prod config `config/web.prod.yaml` via `WEB_CONFIG_PATH`. llm: env `LLM_PROVIDER` override + `llm.probe` used by the container entrypoint (`LLM_PREFER_PROVIDER`). Deploy: `Dockerfile` (builder builds `catalog.db` from tracked CSV), `compose.yaml`, `Caddyfile`, `.github/workflows/deploy.yml` (manual SSH → `git pull` → `compose up --build`).
 
 ### eval (S4) — REFINED 2026-10-11 (Phase A, waiting ✅)
 - Purpose: dataset of user queries with gold tool calls and SQL-derived expected SKU sets; runner that drives the real agent (locally or in Google Colab); scorer with separate tool and retrieval checks; mutation self-check.

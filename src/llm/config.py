@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any, Literal
 
@@ -12,6 +13,7 @@ from core.yaml_load import load_yaml
 
 PROVIDERS_PATH = Path("config/llm/providers.yaml")
 TASKS_DIR = Path("config/llm")
+LLM_PROVIDER_ENV = "LLM_PROVIDER"
 
 
 class _Model(BaseModel):
@@ -54,8 +56,23 @@ def load_providers(path: Path | str = PROVIDERS_PATH) -> dict[str, ProviderConfi
     return out
 
 
-def load_task_config(task: str, *, tasks_dir: Path | str = TASKS_DIR) -> TaskConfig:
-    """Конфиг задачи `config/llm/<task>.yaml`."""
+def provider_override() -> str | None:
+    """Имя провайдера из env ``LLM_PROVIDER`` (без пробелов) или ``None``, если не задано."""
+    value = os.environ.get(LLM_PROVIDER_ENV, "").strip()
+    return value or None
+
+
+def load_task_config(
+    task: str,
+    *,
+    tasks_dir: Path | str = TASKS_DIR,
+    providers_path: Path | str = PROVIDERS_PATH,
+) -> TaskConfig:
+    """Конфиг задачи `config/llm/<task>.yaml`.
+
+    Env ``LLM_PROVIDER`` (если задан) заменяет провайдера задачи, модель —
+    ``default_model`` этого провайдера; неизвестное имя → ``ValueError``.
+    """
     directory = Path(tasks_dir)
     if not directory.is_absolute():
         directory = PROJECT_ROOT / directory
@@ -66,10 +83,22 @@ def load_task_config(task: str, *, tasks_dir: Path | str = TASKS_DIR) -> TaskCon
     prompt = Path(raw["prompt"])
     if not prompt.is_absolute():
         prompt = PROJECT_ROOT / prompt
+    provider = str(raw["provider"])
+    model = raw.get("model")
+    override = provider_override()
+    if override is not None:
+        known = load_providers(providers_path)
+        if override not in known:
+            raise ValueError(
+                f"{LLM_PROVIDER_ENV}={override!r} is not a known provider; "
+                f"known: {', '.join(sorted(known))}"
+            )
+        provider = override
+        model = None
     return TaskConfig(
         name=task,
-        provider=str(raw["provider"]),
-        model=raw.get("model"),
+        provider=provider,
+        model=model,
         temperature=float(raw.get("temperature", 0.0)),
         retries=int(raw.get("retries", 3)),
         prompt=prompt,

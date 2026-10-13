@@ -16,6 +16,7 @@ MVP: 5 категорий (видеокарты, процессоры, мате�
 - [Быстрый старт](manuals/quickstart.md)
 - [Ручное тестирование](manuals/manual_testing.md)
 - [Eval в Colab](manuals/eval_colab.md)
+- [Развёртывание](manuals/deploy.md)
 
 ## Стек
 

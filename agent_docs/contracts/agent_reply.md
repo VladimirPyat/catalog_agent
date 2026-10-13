@@ -78,6 +78,8 @@ S3 UI maps each `values[]` entry to a form submit whose `text` is plain Russian,
 
 Human-readable scenario copy → `manuals/agent_scenarios.md`.
 
+Stage 3.1 note: `reason="forced"` (`results` or `clarify`) is produced by the **chat service** loop cap, not by `handle_turn` (`chat_api` § No-results loop cap); the agent never emits it and eval does not see it.
+
 ## Classifier structured output (not the public reply)
 
 ```json

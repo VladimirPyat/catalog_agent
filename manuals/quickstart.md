@@ -1,6 +1,6 @@
 # Быстрый старт
 
-Локальный запуск веб-чата с нуля. Деплой через Docker — этап 3.1 (тикет `s3_1_deploy`).
+Локальный запуск веб-чата с нуля. Деплой на сервер через Docker — раздел «Развёртывание на сервере» ниже и [deploy.md](deploy.md).
 
 ## Требования
 
@@ -70,7 +70,7 @@ WEB_PORT=8081 scripts/dev/run.sh
 
 Остановка: Ctrl+C в терминале со скриптом.
 
-Деплой на сервер (Docker, лимиты запросов) — этап **3.1**, не этот quickstart.
+Прод-режим локально (лимит запросов, счётчик в шапке, без `/docs` и JSON API): `WEB_CONFIG_PATH=config/web.prod.yaml scripts/dev/run.sh`.
 
 Офлайн-тесты UI подставляют FakeLLM через `create_app(runtime=…)` — ключ провайдера для них не нужен:
 
@@ -93,6 +93,16 @@ uv run --locked python -m dev.catalog_build extract               # только
 Затем снова `alembic upgrade head` → `import` → `taxonomy` (см. выше).
 
 Импорт печатает по строке на категорию (`inserted`, `updated`, …); повторный запуск на тех же CSV ничего не меняет. `--missing keep` (по умолчанию) оставляет товары вне CSV; `--missing mark-deleted` помечает их удалёнными. Другие ключи: `--csv-dir`, `--db-url`, `--out-dir`.
+
+## Развёртывание на сервере
+
+Публичное демо работает в Docker: контейнер `app` (образ сам собирает `catalog.db` из CSV) за обратным прокси Caddy, настройки — `config/web.prod.yaml`, секреты — `.env` на сервере рядом с `compose.yaml`.
+
+```bash
+git pull --ff-only && docker compose up -d --build
+```
+
+Подготовка сервера, `.env`, кнопка «Deploy» в GitHub Actions и переход на HTTPS — в [deploy.md](deploy.md).
 
 ## Проверки (тесты, линтеры)
 

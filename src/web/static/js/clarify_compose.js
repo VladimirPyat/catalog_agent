@@ -16,6 +16,12 @@ const BUTTON_SELECTOR = "[data-append]";
 const REFILTER_SELECTOR = "[data-refilter-phrase]";
 const TOGGLE_SELECTOR = ".applied-filters__toggle";
 
+// Programmatic value changes bypass the textarea maxlength; the server cuts too.
+function setLimited(textarea, value) {
+  const max = textarea.maxLength;
+  textarea.value = max > 0 ? value.slice(0, max) : value;
+}
+
 function appendPhrase(textarea, phrase) {
   const current = textarea.value.trimEnd();
   if (!phrase) {
@@ -23,14 +29,14 @@ function appendPhrase(textarea, phrase) {
   }
   if (!current || current === textarea.dataset.autoPhrase) {
     delete textarea.dataset.autoPhrase;
-    textarea.value = phrase;
+    setLimited(textarea, phrase);
     return;
   }
   const parts = current.split(SEPARATOR).map((p) => p.trim()).filter(Boolean);
   if (parts.length && parts[parts.length - 1] === phrase) {
     return;
   }
-  textarea.value = `${current}${SEPARATOR}${phrase}`;
+  setLimited(textarea, `${current}${SEPARATOR}${phrase}`);
 }
 
 function bindRoot(root, textarea) {
@@ -68,8 +74,8 @@ function bindRefilter(fieldset, textarea) {
     );
     if (anyChecked) {
       if (!textarea.value.trim()) {
-        textarea.value = phrase;
-        textarea.dataset.autoPhrase = phrase;
+        setLimited(textarea, phrase);
+        textarea.dataset.autoPhrase = textarea.value;
       }
       return;
     }

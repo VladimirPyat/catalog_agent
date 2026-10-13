@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator, Callable
+import tempfile
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from jinja2 import StrictUndefined
@@ -20,8 +22,10 @@ from api.deps import (
     build_tool_context,
     default_web_config,
     make_chat_service,
+    resolve_quota_salt,
     try_build_env_runtime,
 )
+from api.http_common import FOREIGN_ORIGIN_DETAIL, check_same_origin
 from api.results_store import ResultsSnapshotStore
 from api.routes_chat import router as chat_router
 from api.web_config import WebConfig
@@ -40,6 +44,31 @@ def _make_templates(config: WebConfig) -> Jinja2Templates:
     templates.env.autoescape = True
     templates.env.globals["price_list_url"] = config.price_list_url or None
     return templates
+
+
+def check_traces_dir_writable(path: Path) -> None:
+    """Создать каталог трасс и проверить запись пробным файлом.
+
+    ``OSError`` → ``RuntimeError`` с путём (запуск прерывается сразу, а не на
+    первом ходе чата).
+    """
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=path, prefix=".write_probe_", delete=True):
+            pass
+    except OSError as exc:
+        raise RuntimeError(f"traces dir is not writable: {path}") from exc
+
+
+async def _origin_guard(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    """POST с чужим Origin/Referer → 403 (JSON для ``/v1/*``, иначе текст)."""
+    if request.method == "POST" and not check_same_origin(request):
+        if request.url.path.startswith("/v1/"):
+            return JSONResponse(status_code=403, content={"detail": FOREIGN_ORIGIN_DETAIL})
+        return PlainTextResponse(FOREIGN_ORIGIN_DETAIL, status_code=403)
+    return await call_next(request)
 
 
 def create_app(
@@ -62,6 +91,7 @@ def create_app(
         ttl_seconds=config.results_snapshot_ttl_seconds,
         max_entries=config.results_snapshot_max_entries,
     )
+    quota_salt, quota_salt_source = resolve_quota_salt()
 
     injected_runtime = runtime
     injected_factory = session_factory
@@ -69,6 +99,8 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         configure_logging()
+        check_traces_dir_writable(resolved_traces)
+        logger.info("quota salt: %s", "from env" if quota_salt_source == "env" else "generated")
         rt = injected_runtime
         factory = injected_factory
         if rt is None:
@@ -91,6 +123,7 @@ def create_app(
             config,
             session_store=session_store,
             session_factory=factory,
+            quota_salt=quota_salt,
         )
         app.state.chat_service = chat_service
         app.state.runtime = rt
@@ -107,7 +140,17 @@ def create_app(
         )
         yield
 
-    app = FastAPI(title="catalog_agent", lifespan=lifespan)
+    if config.openapi_enabled:
+        app = FastAPI(title="catalog_agent", lifespan=lifespan)
+    else:
+        app = FastAPI(
+            title="catalog_agent",
+            lifespan=lifespan,
+            docs_url=None,
+            redoc_url=None,
+            openapi_url=None,
+        )
+    app.middleware("http")(_origin_guard)
     static_dir = WEB_ROOT / "static"
     static_dir.mkdir(parents=True, exist_ok=True)
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
@@ -130,6 +173,7 @@ def create_app(
             config,
             session_store=session_store,
             session_factory=factory,
+            quota_salt=quota_salt,
         )
 
     return app

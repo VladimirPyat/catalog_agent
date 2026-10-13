@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -21,6 +23,7 @@ from tests.unit.agent_testlib import (
 
 from api.chat_service import MemorySessionStore
 from api.main import create_app
+from api.quota import DailyRequestQuota
 from api.web_config import WebConfig
 from llm.fake import FakeLLMClient, ScriptedTurn
 
@@ -116,8 +119,18 @@ def build_client(
     results_store: Any | None = None,
     session_factory: Any | None = None,
     runtime: Any | None = None,
+    quota: DailyRequestQuota | None = None,
+    monkeypatch: pytest.MonkeyPatch | None = None,
+    client: tuple[str, int] | None = None,
 ) -> TestClient:
-    """Create TestClient with injected FakeLLM runtime (lifespan on enter)."""
+    """Create TestClient with injected FakeLLM runtime (lifespan on enter).
+
+    ``quota`` (needs ``monkeypatch``) replaces the quota that ``make_chat_service``
+    builds, both eagerly and in the lifespan; ``client`` sets the peer address.
+    """
+    if quota is not None:
+        assert monkeypatch is not None, "quota injection needs monkeypatch"
+        monkeypatch.setattr("api.deps.make_quota", lambda *_a, **_k: quota)
     rt = runtime or make_runtime(
         classify=classify, search=search, traces_dir=traces_dir
     )
@@ -129,7 +142,25 @@ def build_client(
         results_store=results_store,
         session_factory=session_factory,
     )
+    if client is not None:
+        return TestClient(app, client=client)
     return TestClient(app)
+
+
+class QuotaClock:
+    """Mutable aware-datetime holder (Europe/Moscow) used as the quota clock."""
+
+    def __init__(self, now: datetime | None = None) -> None:
+        self.now = now or datetime(2026, 10, 13, 12, 0, tzinfo=ZoneInfo("Europe/Moscow"))
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+def make_quota(limit: int, clock: QuotaClock | None = None, *, salt: str = "test-salt") -> DailyRequestQuota:
+    return DailyRequestQuota(
+        limit=limit, salt=salt, timezone="Europe/Moscow", clock=clock or QuotaClock()
+    )
 
 
 def script_out_of_scope() -> tuple[FakeLLMClient, FakeLLMClient]:
@@ -366,6 +397,50 @@ def script_clarify_then_refines(
         turns=[classify_turn("ok", category) for _ in range(1 + len(refine_applied))]
     )
     return classify, FakeLLMClient(turns=turns)
+
+
+def script_clarify_streak(
+    stub: StubCatalog,
+    categories: list[str],
+    *,
+    count: int = 47,
+    first_in_search: bool = False,
+) -> tuple[FakeLLMClient, FakeLLMClient]:
+    """N turns of clarify/too_many, one per category (a switch resets the agent state).
+
+    After a clarify the session is in ``search``: the dual path first runs a refine
+    search; a finish without ``search_with_filters`` makes it re-classify into the
+    new category. ``first_in_search`` — the session is already in ``search`` before
+    the first turn.
+    """
+    classify_turns: list[ScriptedTurn] = []
+    search_turns: list[ScriptedTurn] = []
+    for i, category in enumerate(categories):
+        applied = {"brand": {"$eq": "Intel"}}
+        stub.queue("search_with_filters", search_found(category, count, applied))
+        stub.queue("get_options", facet_options(category, applied, count=count))
+        if i > 0 or first_in_search:
+            search_turns.append(tool_turn(("finish", finish_args(outcome="results"))))
+        classify_turns.append(classify_turn("ok", category))
+        search_turns.append(
+            tool_turn(
+                ("search_with_filters", {"category": category, "filters": applied}),
+                ("finish", finish_args(outcome="clarify", clarify_reason="too_many")),
+            )
+        )
+    return FakeLLMClient(turns=classify_turns), FakeLLMClient(turns=search_turns)
+
+
+def chain_scripts(
+    *scripts: tuple[FakeLLMClient, FakeLLMClient],
+) -> tuple[FakeLLMClient, FakeLLMClient]:
+    """Concatenate scripted classify/search turns of several builders (stub queues already ordered)."""
+    classify: list[ScriptedTurn] = []
+    search: list[ScriptedTurn] = []
+    for c, s in scripts:
+        classify.extend(c._turns)
+        search.extend(s._turns)
+    return FakeLLMClient(turns=classify), FakeLLMClient(turns=search)
 
 
 def script_error() -> tuple[FakeLLMClient, FakeLLMClient]:

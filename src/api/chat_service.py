@@ -5,24 +5,41 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from agent.models import AgentReply, SessionState
 from agent.orchestrator import AgentRuntime, handle_turn
 from api.cards_enrich import enrich_cards
+from api.quota import DailyRequestQuota, QuotaExceededError
 from api.web_config import WebConfig
 from catalog.filters import category_list
-from catalog.query import PRICE_KEY
+from catalog.query import PRICE_KEY, find_product_ids
 
 logger = logging.getLogger(__name__)
 
 WEB_CHANNEL = "web"
 LOCK_WAIT_SECONDS = 120.0
+
+FORCED_REASON = "forced"
+# Reply outcomes that keep the user request open (next turn is free).
+_OPEN_CLARIFY_REASONS = frozenset({"too_many", "rephrase"})
+_CLOSING_REFUSALS = frozenset(
+    {"out_of_scope", "category_unsupported", "multiclass_unsupported", "abuse_suspect"}
+)
+FORCED_RESULTS_TEMPLATE = (
+    "Уточнения не помогли сузить выбор. Показываю, что нашлось{in_category} "
+    "по текущим фильтрам: {count} позиций."
+)
+FORCED_EMPTY_MESSAGE = (
+    "Не получилось подобрать товары по этим уточнениям. "
+    "Начните, пожалуйста, новый запрос."
+)
 
 
 class SessionBusyError(Exception):
@@ -79,6 +96,8 @@ class _StoredSession:
     state: SessionState
     messages: list[ChatMessage] = field(default_factory=list)
     updated_at: float = field(default_factory=time.monotonic)
+    request_open: bool = False
+    clarify_streak: int = 0
 
 
 class MemorySessionStore:
@@ -150,11 +169,16 @@ class ChatService:
         store: MemorySessionStore,
         web_config: WebConfig,
         session_factory: Callable[[], Session] | None = None,
+        quota: DailyRequestQuota | None = None,
     ) -> None:
+        """``quota`` — дневной лимит запросов на IP; ``None`` → лимит выключен."""
         self._runtime = runtime
         self._store = store
         self._web_config = web_config
         self._session_factory = session_factory or runtime.tool_ctx.session_factory
+        self._quota = quota or DailyRequestQuota(
+            limit=0, salt="", timezone=web_config.quota_timezone
+        )
 
     def handle(
         self,
@@ -164,33 +188,50 @@ class ChatService:
         *,
         allow_empty: bool = False,
         remove_filters: Sequence[str] | None = None,
+        client_ip: str | None = None,
     ) -> ChatTurnResult:
         """Обработать пользовательский текст.
 
         Строго пустой (`None` / `""`) → EmptyTextError (JSON 400), если не
         ``allow_empty``. Только пробелы доходят до ``handle_turn`` / gate как
         ``bad_input`` (HTTP 200). HTML-баннер для пустого ввода — в routes.
+        Текст обрезается до ``max_message_chars``.
 
         ``remove_filters`` — ключи фильтров (чипы «Уже учтено»), которые до
         ``handle_turn`` убираются из сохранённого ``SessionState.applied``
         (только в фазе ``search``). Без текста удаления нет: пустой текст
         отклоняется раньше.
+
+        Новый пользовательский запрос (нет открытого) списывает единицу лимита
+        ``client_ip``; лимит исчерпан → ``QuotaExceededError`` до вызова агента
+        (сессия и история не меняются). После ответа агента действует предел
+        уточнений подряд (``max_clarify_streak``).
         """
         if not allow_empty and (text is None or text == ""):
             raise EmptyTextError("Текст сообщения не должен быть пустым.")
-        normalized = (text or "").strip()
+        normalized = (text or "").strip()[: self._web_config.max_message_chars]
 
         lock = self._store.acquire(channel, conversation_id)
         try:
             stored = self._store.get_or_create(channel, conversation_id)
+            applied_before = dict(stored.state.applied)
             _apply_filter_removals(
                 stored.state,
                 remove_filters,
                 channel=channel,
                 conversation_id=conversation_id,
             )
+            if (
+                normalized
+                and not stored.request_open
+                and not self._quota.try_consume(client_ip)
+            ):
+                stored.state.applied = applied_before
+                raise QuotaExceededError(self._quota.limit)
             reply = handle_turn(normalized, stored.state, self._runtime)
             stored.state = SessionState.model_validate(reply.state)
+            reply = self._apply_loop_cap(stored, reply, conversation_id=conversation_id)
+            _update_request_open(stored, reply)
 
             product_ids = [int(p["id"]) for p in reply.products if "id" in p]
             # Chat UI cap = agent too_many threshold (config/agent.yaml max_results).
@@ -285,6 +326,104 @@ class ChatService:
         finally:
             lock.release()
 
+    def quota_status(self, client_ip: str | None) -> dict[str, int] | None:
+        """Счётчик для шапки ``{"remaining", "limit"}`` или ``None``.
+
+        ``None``, если лимит выключен или ``show_quota_counter: false``.
+        """
+        if not self._web_config.show_quota_counter:
+            return None
+        status = self._quota.remaining(client_ip)
+        if status is None:
+            return None
+        remaining, limit = status
+        return {"remaining": remaining, "limit": limit}
+
+    def _apply_loop_cap(
+        self,
+        stored: _StoredSession,
+        reply: AgentReply,
+        *,
+        conversation_id: str,
+    ) -> AgentReply:
+        """Счёт уточнений подряд; на ``max_clarify_streak``-м — принудительный вывод.
+
+        ``clarify`` → +1; ``error`` / ``bad_input`` → без изменений; прочее → 0.
+        При достижении предела ответ заменяется (тот же ``trace_id``): товары
+        текущей категории по применённым фильтрам (``results`` / ``forced``)
+        или просьба начать новый запрос (``clarify`` / ``forced``, состояние
+        сброшено). ``stored.state`` обновляется под новый ответ.
+        """
+        if reply.status == "clarify":
+            stored.clarify_streak += 1
+        elif reply.status not in ("error", "bad_input"):
+            stored.clarify_streak = 0
+        cap = self._web_config.max_clarify_streak
+        if cap <= 0 or stored.clarify_streak < cap:
+            return reply
+        stored.clarify_streak = 0
+
+        state = stored.state
+        category = state.category
+        total = 0
+        ids: list[int] = []
+        if category:
+            filters = {k: v for k, v in state.applied.items() if isinstance(v, Mapping)}
+            try:
+                with self._session_factory() as session:
+                    total, ids = find_product_ids(
+                        session,
+                        category,
+                        filters,
+                        availability_order=list(self._runtime.config.availability_order),
+                        limit=self._runtime.config.max_ids,
+                    )
+            except (ValueError, SQLAlchemyError):
+                logger.exception("loop_cap query failed category=%s", category)
+                total, ids = 0, []
+
+        logger.info(
+            "loop_cap forced conv=%s category=%s count=%s",
+            conversation_id[:8],
+            category,
+            total,
+        )
+        if category and total > 0:
+            new_state = state.model_copy(
+                update={
+                    "phase": "classify",
+                    "clarify_used": False,
+                    "count": total,
+                    "ids": ids,
+                    "options": [],
+                }
+            )
+            label = self._category_label(category)
+            in_category = f" в категории «{label}»" if label else ""
+            stored.state = new_state
+            return AgentReply(
+                status="results",
+                reason=FORCED_REASON,
+                message=FORCED_RESULTS_TEMPLATE.format(in_category=in_category, count=total),
+                category=category,
+                applied=dict(state.applied),
+                count=total,
+                products=[{"id": i} for i in ids],
+                state=new_state.snapshot(),
+                trace_id=reply.trace_id,
+            )
+        reset_state = SessionState(mode=state.mode)
+        stored.state = reset_state
+        return AgentReply(
+            status="clarify",
+            reason=FORCED_REASON,
+            message=FORCED_EMPTY_MESSAGE,
+            products=[],
+            options=[],
+            state=reset_state.snapshot(),
+            trace_id=reply.trace_id,
+        )
+
     def _category_label(self, slug: str | None) -> str | None:
         """Подпись категории из таксономии; ``None`` без slug или для неизвестного slug."""
         if not slug:
@@ -339,6 +478,22 @@ class ChatService:
                 }
             )
         return facets
+
+
+def _update_request_open(stored: _StoredSession, reply: AgentReply) -> None:
+    """Открыт ли пользовательский запрос после итогового ответа (следующий ход бесплатен).
+
+    ``clarify`` ``too_many`` / ``rephrase`` и ``error`` — открыт; ``results``,
+    ``clarify`` ``empty`` / ``forced`` и отказы — закрыт; ``bad_input`` — без изменений.
+    """
+    if reply.status == "bad_input":
+        return
+    if reply.status == "error":
+        stored.request_open = True
+    elif reply.status == "clarify":
+        stored.request_open = reply.reason in _OPEN_CLARIFY_REASONS
+    elif reply.status == "results" or reply.status in _CLOSING_REFUSALS:
+        stored.request_open = False
 
 
 def _apply_filter_removals(

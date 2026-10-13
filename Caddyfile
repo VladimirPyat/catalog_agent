@@ -1,0 +1,14 @@
+# SITE_ADDRESS comes from the server .env (via compose.yaml):
+#   empty                       -> plain HTTP on :80 (first run, open http://<server-ip>/);
+#   <ip-with-dashes>.sslip.io   -> automatic HTTPS (then set cookie_secure: true in config/web.prod.yaml via git).
+# HSTS is not set yet: add it only after HTTPS works (manuals/deploy.md).
+{$SITE_ADDRESS::80} {
+	encode gzip
+	reverse_proxy app:8080
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+		-Server
+	}
+}

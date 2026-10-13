@@ -1,0 +1,59 @@
+# Manual «Deploy»: SSH to the server -> git pull -> docker compose up -d --build -> wait for /health.
+# Repository secrets (Settings -> Secrets and variables -> Actions):
+#   DEPLOY_HOST         server IP or host name
+#   DEPLOY_USER         SSH user on the server (member of the docker group)
+#   DEPLOY_SSH_KEY      private key whose public part is in that user's ~/.ssh/authorized_keys
+#   DEPLOY_KNOWN_HOSTS  output of `ssh-keyscan <host>` (pins the server host key)
+#   DEPLOY_PATH         absolute path of the repository clone on the server (next to .env)
+# No API keys here: they live only in the server .env.
+name: Deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: SSH key
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Deploy
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          ssh -i ~/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "$DEPLOY_USER@$DEPLOY_HOST" bash -s -- "$(printf '%q' "$DEPLOY_PATH")" <<'REMOTE'
+          set -e
+          cd "$1"
+          git pull --ff-only
+          docker compose up -d --build
+          for i in $(seq 1 30); do
+            if docker compose exec -T app python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)" 2>/dev/null; then
+              echo "deploy: app is healthy"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "deploy: app did not become healthy" >&2
+          docker compose logs --tail=80 app
+          exit 1
+          REMOTE

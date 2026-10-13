@@ -1,0 +1,23 @@
+# Public demo config (container: WEB_CONFIG_PATH=config/web.prod.yaml, set in compose.yaml).
+# Full key set, not an overlay over web.yaml. Change only via git (see manuals/deploy.md).
+session_ttl_seconds: 7200
+max_history_messages: 50
+show_trace_panel: false
+# Logged only; uvicorn listen address comes from scripts/deploy/entrypoint.sh.
+host: "0.0.0.0"
+port: 8080
+results_table_min_count: 5
+results_snapshot_ttl_seconds: 7200
+results_snapshot_max_entries: 64
+results_table_page_size: 20
+results_snapshot_max_rows: 500
+price_list_url: "https://docs.google.com/spreadsheets/d/1h0v1a_UH94fW2rMM3jSgvZ0m-cRvkzXl/edit?usp=drive_link&ouid=100175021468320567916&rtpof=true&sd=true"
+daily_requests_per_ip: 20
+show_quota_counter: true
+quota_timezone: "Europe/Moscow"
+max_message_chars: 250
+max_clarify_streak: 4
+# Switch to true after HTTPS via sslip.io works (manuals/deploy.md).
+cookie_secure: false
+openapi_enabled: false
+json_api_enabled: false

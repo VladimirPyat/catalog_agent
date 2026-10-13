@@ -1,0 +1,47 @@
+# Public demo: caddy (ports 80/443) -> app:8080 (not published on the host).
+# Secrets and per-server settings come from .env next to this file (never in git or the image).
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      WEB_CONFIG_PATH: config/web.prod.yaml
+      # No colon on purpose: unset -> openai is probed; explicit empty value in .env -> probe skipped.
+      LLM_PREFER_PROVIDER: ${LLM_PREFER_PROVIDER-openai}
+    volumes:
+      - traces:/app/data/traces
+    expose:
+      - "8080"
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  caddy:
+    image: caddy:2.10.2
+    ports:
+      # Host ports can be overridden in .env if 80/443 are taken; HTTPS via sslip.io needs the defaults.
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  traces:
+  caddy_data:
+  caddy_config:

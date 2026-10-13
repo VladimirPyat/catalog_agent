@@ -63,6 +63,11 @@ a:hover {
   border-radius: var(--radius);
 }
 
+.site-header__quota {
+  font-size: 0.85rem;
+  color: var(--color-muted);
+}
+
 .site-main {
   max-width: var(--max-width);
   margin: 0 auto;

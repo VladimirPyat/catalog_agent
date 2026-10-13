@@ -7,7 +7,7 @@ import math
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from api.http_common import results_store, templates, traces_dir, web_config
+from api.http_common import COOKIE_NAME, results_store, templates, traces_dir, web_config
 from api.traces import read_trace_summary
 
 router = APIRouter()
@@ -15,7 +15,9 @@ router = APIRouter()
 
 @router.get("/v1/traces/{trace_id}")
 def get_trace(request: Request, trace_id: str) -> Response:
-    """Сводка JSONL-трассы хода по ``trace_id``; 404, если трассы нет."""
+    """Сводка JSONL-трассы хода по ``trace_id``; 404, если трассы нет или панель трасс выключена."""
+    if not web_config(request).show_trace_panel:
+        return JSONResponse(status_code=404, content={"detail": "not found"})
     summary = read_trace_summary(trace_id, traces_dir(request))
     if summary is None:
         return JSONResponse(status_code=404, content={"detail": "not found"})
@@ -28,9 +30,14 @@ def results_table(
     token: str,
     page: int = Query(default=1, ge=1),
 ) -> Response:
-    """Серверная таблица снимка результатов с простой пагинацией; 404 для неизвестного/просроченного токена."""
+    """Серверная таблица снимка результатов с простой пагинацией.
+
+    404 для неизвестного/просроченного токена и для снимка чужого диалога
+    (владелец — cookie ``conversation_id``).
+    """
     store = results_store(request)
-    snap = store.get(token)
+    owner = (request.cookies.get(COOKIE_NAME) or "").strip() or None
+    snap = store.get(token, conversation_id=owner)
     if snap is None:
         return templates(request).TemplateResponse(
             request,

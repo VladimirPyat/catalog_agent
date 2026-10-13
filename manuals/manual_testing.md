@@ -88,14 +88,51 @@
 - [ ] После любого успешного хода обновить `/` — страница открывается (нет `UndefinedError` / 500).
 - [ ] Повторить для статусов без категории (`out_of_scope`, `abuse_suspect`).
 
+### Деплой (этап 3.1)
+
+> Выполняете вы: локально и на сервере по [deploy.md](deploy.md). Автотесты этапа (`tests/web/test_web_stage31.py`, `tests/unit/test_quota.py`, `tests/unit/test_llm_override_probe.py`, `tests/unit/test_deploy_files.py`) Docker и реальный LLM не запускают — поэтому пункты ниже проверяются только вручную. Пункт 6 закрывает этап.
+>
+> Перед сервером: файлы этапа (`Dockerfile`, `compose.yaml`, `Caddyfile`, `scripts/deploy/`, `.github/workflows/`, `config/web.prod.yaml`, `src/api/quota.py`, `src/llm/probe.py` и др.) должны быть закоммичены и отправлены в GitHub — `git pull` на сервере берёт только то, что в репозитории.
+
+1. **Локально, прод-конфиг.** `WEB_CONFIG_PATH=config/web.prod.yaml scripts/dev/run.sh` → `http://127.0.0.1:8080/`.
+   - [ ] В шапке «Осталось запросов сегодня: 20 из 20».
+   - [ ] `http://127.0.0.1:8080/docs` → 404; `POST /v1/chat` → 404; `/health` → 200.
+   - [ ] У ответов нет блока «Трассировка».
+   - [ ] Первый запрос `процессор Intel` (ответ `clarify`) уменьшает счётчик до 19; ответ на уточнение (например, кнопка фасета) счётчик **не** меняет; ход с `results` закрывает запрос, и только следующий новый запрос даёт 18.
+   - [ ] Поле ввода не принимает больше 250 символов.
+2. **Сервер, первый запуск по HTTP** (deploy.md, разделы 2–5).
+   - [ ] `docker compose up -d --build` завершается без ошибок.
+   - [ ] `docker compose ps`: `app` — `running (healthy)`, `caddy` — `running`.
+   - [ ] В `docker compose logs app`: `entrypoint: using provider openai` **или** `entrypoint: provider openai unavailable, staying on config default`; строки `llm task=… source=env|yaml`, `quota salt: generated`, `chat app ready …`; ключей в логе нет.
+   - [ ] `http://193.228.139.99/` открывает чат, поиск работает.
+   - [ ] С другой машины `http://193.228.139.99:8080/` **не** отвечает (порт приложения наружу закрыт).
+3. **Лимит на сервере.**
+   - [ ] После 20 новых запросов 21-й → баннер «Лимит запросов на сегодня исчерпан (20). Попробуйте завтра.».
+   - [ ] На следующий день (по Москве) счётчик снова 20 из 20 — или сразу после `docker compose restart app` (счётчики в памяти обнуляются).
+4. **Предел уточнений.**
+   - [ ] Четыре раза подряд сменить категорию без результата (например: `процессор` → `видеокарта` → `оперативная память` → `накопитель`, каждый раз ответ «уточните») → четвёртый ответ принудительный: «Уточнения не помогли сузить выбор…» с товарами или «Начните, пожалуйста, новый запрос».
+5. **Владелец таблицы результатов.**
+   - [ ] Ссылка «Открыть все N в таблице» открывается в том же браузере.
+   - [ ] Та же ссылка в приватном окне (или другом браузере) → «Результаты недоступны» (404).
+6. **Стадийный гейт (делаете вы).**
+   - [ ] Репозиторий на GitHub, `git remote -v` показывает `origin`.
+   - [ ] Deploy key добавлен, сервер делает `git pull` без пароля.
+   - [ ] Заданы 5 секретов `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, `DEPLOY_PATH`.
+   - [ ] Один зелёный запуск Actions «Deploy» (в логе `deploy: app is healthy`); ссылку на запуск записать в «Заметки прогона».
+7. **Позже: HTTPS** (deploy.md, раздел 7).
+   - [ ] `SITE_ADDRESS=193-228-139-99.sslip.io` в серверном файле окружения + `docker compose up -d` → `https://193-228-139-99.sslip.io/` с замком, `http://` перенаправляет на `https://`.
+   - [ ] После `cookie_secure: true` в `config/web.prod.yaml` (через git + «Deploy»): у cookie `conversation_id` есть флаг `Secure`, диалог не сбрасывается между сообщениями.
+
 ## Заметки прогона
 
 | Дата | Кто | Результат | Заметки |
 |---|---|---|---|
 | | | skipped / pass / fail | Живой HITL не входил в offline TEST_PASS gate |
+| 2026-10-13 | @Tester | skipped (user) | Этап 3.1, раздел «Деплой»: пункты 1–7 ждут прогона пользователем; offline-часть — `agent_docs/reports/test_3_1.md` |
 
 ## Связанные артефакты
 
 - Автотесты: `tests/web/`
-- Отчёт: `agent_docs/reports/test_3.md`
+- Отчёт: `agent_docs/reports/test_3.md`; этап 3.1 — `agent_docs/reports/test_3_1.md`
+- Деплой: [deploy.md](deploy.md)
 - Контракты: `agent_docs/contracts/chat_api.md`, `agent_docs/contracts/agent_reply.md`

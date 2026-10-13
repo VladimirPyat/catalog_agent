@@ -1,7 +1,8 @@
 # Contract: llm_engine
 
-Status: REFINED in stage S2 (2026-10-10); CR-001 NICE-1 retry policy implemented in `efa325e` (offline tests `tests/unit/test_agent_invalid_tool_args.py`), no longer part of fix_005. Awaiting broad STABLE.
+Status: REFINED in stage 3.1 (2026-10-13, § Provider override and probe); REFINED in stage S2 (2026-10-10); CR-001 NICE-1 retry policy implemented in `efa325e`. Awaiting broad STABLE.
 Changelog:
+- Stage 3.1 (2026-10-13, user ✅): env `LLM_PROVIDER` overrides the provider of every task (model = that provider's `default_model`); probe module `python -m llm.probe <provider>`; container entrypoint switches to `LLM_PREFER_PROVIDER` only when the probe passes. Env unset → behaviour unchanged (S4 baseline unaffected, D-028).
 - S2 (2026-10-10): created from Architect open point + `llm-wrapper-design.mdc`; thin OpenAI-compatible wrapper; no pydantic-ai.
 - CR-001 / fix_005 (2026-10-11): transport retry classification — 400 may retry; geo/403/401 fail-fast; 429/5xx/conn/timeout retry.
 - S4 bugfix invalid-tool-args (2026-10-12): 400 and other 4xx no longer retried (only conn/timeout/408/409/429/5xx); tool-call arguments that are not a JSON object are echoed to history as `{}`.
@@ -18,7 +19,15 @@ Changelog:
 | `config/llm/<task>.yaml` | e.g. `classify.yaml`, `search.yaml`: `provider`, optional `model`, `temperature`, `retries` (transport), `prompt` path |
 | Env | API keys only (`OPENAI_API_KEY`, … per `.env.example`); never in YAML |
 
-Default provider for S2 agent tasks: **openai** (registry default model). Missing key of the selected provider → fail fast (`ValueError`), no silent provider fallback.
+Default provider for agent tasks: **qwen** (`default_model` `qwen-flash`, D-029, commit `566e2e1`). Missing key of the selected provider → fail fast (`ValueError`), no silent provider fallback.
+
+## Provider override and probe (stage 3.1)
+
+- `load_task_config(task)`: if env `LLM_PROVIDER` is set (non-blank, stripped) → `TaskConfig.provider = LLM_PROVIDER` and `TaskConfig.model = None` for **every** task (so `resolve_model` → that provider's `default_model`; `providers.yaml` stays the single list of providers + default models). The name must exist in `providers.yaml`, else `ValueError` naming the env var and the known providers (fail fast at startup). Unset / blank → YAML as today. Temperature, retries, prompt stay from the task YAML.
+- One INFO log line at client creation: `llm task=<task> provider=<p> model=<m> source=<yaml|env>` (no key).
+- Probe: `python -m llm.probe <provider> [--timeout SECONDS]` (module `src/llm/probe.py`, runtime code, imports only `src/` packages). Steps: provider in `providers.yaml`; key env non-empty (`load_provider_keys_from_dotenv()` first, for local runs); `GET /models` (OpenAI SDK `models.list()`) contains `default_model` (compare with and without a `models/` prefix); one `OpenAICompatibleClient.complete` with a tiny JSON prompt, `response_format={"type": "json_object"}`, `retries=0`, timeout default 20 s, result parses as a JSON object. Exit `0` = available, `1` = not available (any failure), `2` = usage error (unknown provider / bad args). Prints one line `probe provider=<p> model=<m> ok|fail: <short reason>` to stderr; never the key, never response bodies.
+- Container entrypoint (`scripts/deploy/entrypoint.sh`): `LLM_PREFER_PROVIDER` non-empty and probe exit 0 → `export LLM_PROVIDER="$LLM_PREFER_PROVIDER"`; otherwise one log line and continue on the YAML provider. Then `exec uvicorn …`. The YAML files are never edited at runtime.
+- Prod model choice from S4 eval = edit `default_model` in `providers.yaml` via git (not on the server).
 
 Agent thresholds (`max_results`, `mode`, …) live in **`config/agent.yaml`**, not here.
 
