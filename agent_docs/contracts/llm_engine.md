@@ -1,6 +1,6 @@
 # Contract: llm_engine
 
-Status: REFINED in stage S2 (2026-10-10); CR-001 fix_005 retry policy (2026-10-11). Awaiting broad STABLE after offline retry tests land.
+Status: REFINED in stage S2 (2026-10-10); CR-001 NICE-1 retry policy implemented in `efa325e` (offline tests `tests/unit/test_agent_invalid_tool_args.py`), no longer part of fix_005. Awaiting broad STABLE.
 Changelog:
 - S2 (2026-10-10): created from Architect open point + `llm-wrapper-design.mdc`; thin OpenAI-compatible wrapper; no pydantic-ai.
 - CR-001 / fix_005 (2026-10-11): transport retry classification — 400 may retry; geo/403/401 fail-fast; 429/5xx/conn/timeout retry.
@@ -29,7 +29,7 @@ Agent thresholds (`max_results`, `mode`, …) live in **`config/agent.yaml`**, n
 - Transport **`retries`** (default 3, overridable per task): see § Transport retries; log and raise after exhaustion.
 - Structured output: parse into pydantic models supplied by the caller; on validation failure, re-ask the model up to **`json_retries`** from `config/agent.yaml` (default 2) with a short repair hint; then raise / return error to orchestrator → public `error`.
 
-## Transport retries (CR-001 / fix_005)
+## Transport retries (CR-001 NICE-1, done in `efa325e`)
 
 Classify provider/`APIStatusError` (and equivalents) before sleeping/backoff:
 

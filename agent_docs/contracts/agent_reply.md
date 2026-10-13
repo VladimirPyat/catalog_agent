@@ -1,12 +1,12 @@
 # Contract: agent_reply
 
-Status: REFINED in stage S2 (2026-10-10); S3 note 2026-10-11 (options shape + UI mapping); CR-001 fix_005 (2026-10-11). Awaiting broad STABLE after S3 consumes it unchanged.
+Status: REFINED in stage S2 (2026-10-10); S3 note 2026-10-11 (options shape + UI mapping). Awaiting broad STABLE after S3 consumes it unchanged.
 Changelog:
 - Architect v3 draft: results | clarify | compromise | out_of_scope.
 - S2 (2026-10-10): frozen dialog — statuses for gates + classifier + search; template messages; no compromise; finish protocol; state in code; error public after retries.
 - S2 BUG-001 (2026-10-10): agent-layer search observation flags `too_many` / `within_limit` (code-owned from `max_results`); `get_products_forbidden` guard; re-classify when a refine turn has `applied == {}` or no search. See § Search observation (agent layer).
 - S3 Phase A (2026-10-11): document real `options` shape (= `get_options` facets); UI maps facets → plain user text (no agent change); show-as-is still deferred.
-- CR-001 / fix_005 (2026-10-11): error paths reset search memory; trace write failure → public `error`; full vs public product ids (results snapshot).
+- CR-001 / fix_005 (2026-10-11) — **withdrawn 2026-10-13** (user: fix_005 is API-only, no agent changes): error-path memory reset (IMP-1) and full vs public product ids (IMP-4 agent part) → ticket `drafts/tickets/s4_agent_cleanup_cr001.md`; trace write failure → `error` (IMP-2) → stage 3.1 logging. The rules below describe the current code.
 - fix_007 (2026-10-12): Refine rule made explicit — no classifier call on a refine turn; rollback of the classify-first refine from commit `a57baa4` (ticket `s3_agent_category_switch`, «BUG-004» in the commit message). `clarify_used` reset on category switch kept via the zero-filters → `_reset_for_reclassify` path.
 - fix_008 (2026-10-13): message templates `clarify/too_many`, `clarify/empty`, `results` name the category by its taxonomy **label** (§ Message templates). Text only — statuses, reasons, decisions and the reply shape unchanged.
 
@@ -126,7 +126,7 @@ Session fields (minimum):
 | `category` | slug or null |
 | `filters` / last `applied` | from executor |
 | `count` | last search count |
-| `ids` | ordered product ids for the current search (see § Full vs public ids) |
+| `ids` | ordered product ids for the current search (≤ `max_ids`, from `get_products`) |
 | `clarify_used` | too_many clarify already done |
 | `mode` | `dual` \| `single` from config |
 | `history` | compact turn refs (optional for S2) |
@@ -135,31 +135,22 @@ Refine: stay in search if the model extracts ≥1 filter for current category; *
 
 Refine turn = `phase == "search"` with a category (only after a `clarify` reply). On a refine turn there is **no classifier call before the search** (dual: no `classify` request; single: no `finish_classify` step): the text goes to the search model of the prior category with `Current filters: {...}`. Only the zero-filters case resets search memory (`_reset_for_reclassify`: category, applied, count, ids, options, `clarify_used`) and calls the classifier (with the prior-category hint; `out_of_scope` there keeps the prior category for a fresh search). A category switch during refine therefore goes through zero filters → re-classify → fresh `clarify_used`. Known risk: a switch phrase that also carries a filter valid in the prior category stays in the prior category (eval e043 / e044 / e054).
 
-### Full vs public ids (CR-001 / fix_005)
-
-On a **results** deliver path the code owns the product-id fetch (after LLM `get_products` and/or `_ensure_products`):
-
-1. Fetch the **full ordered** id list with `availability_order` from agent config and `limit = min(count, results_snapshot_max_rows)` (`results_snapshot_max_rows` from `config/web.yaml`, threaded into `AgentRuntime` / tool context — not a second soft re-query in the API layer).
-2. LLM-visible `get_products` schema stays capped at `max_ids` (`config/agent.yaml`). After a successful LLM `get_products` or ensure, **expand/replace** in-memory `SessionState.ids` with that full ordered list once.
-3. Public `AgentReply.products` = first `max_ids` of that list (chat UI may further cap cards to `max_results`).
-4. **Compact public `AgentReply.state`:** do **not** dump the full id list into every HTTP JSON `reply.state`. Expose at most the public slice under `ids` (≤ `max_ids`), or omit long id lists. ChatService **persists the in-memory `SessionState`** mutated by `handle_turn` (full `ids`), and must not rebuild session memory solely from a compact `reply.state` that dropped them.
-5. HTML results table builds rows from the **stored full ids** (enrich only) — **no** `find_product_ids` re-query and **no** silent truncated fallback. If the full-id fetch fails → public `status=error` for the turn.
+Full vs public product ids (full ordered list in session memory, compact `reply.state`, results table from stored ids) — moved to ticket `drafts/tickets/s4_agent_cleanup_cr001.md` (CR-001 IMP-4 agent part); not part of this contract until that ticket is planned.
 
 ## Errors
 
 - Transport retries: `config/llm` / client (`llm_engine`).
 - After exhaustion → `status=error`.
 - Catalog `invalid` tool results are observations for the model, not public `error`.
-- On public `error` paths (`StructuredParseError` exhaustion and unexpected turn failures that still map to `error`): call `_reset_for_reclassify` (clear category / applied / count / ids / options / clarify_used; phase `classify`) **before** `finish_reply("error")`, so `AgentReply.state` does not advertise stale search memory.
-- If `write_trace` fails with `OSError`: the turn is a public `status=error` (after memory reset as above). Do **not** return a successful non-error reply that advertises a `trace_id` with no JSONL line on disk.
+- Current code on public `error` paths sets `phase = "classify"` only (search memory is not reset — CR-001 IMP-1 → ticket `s4_agent_cleanup_cr001`).
+- `write_trace` `OSError` is logged and the reply is returned unchanged (CR-001 IMP-2 → stage 3.1 logging).
 
 ## Success check
 
 - Product ids ⊂ DB whenever `products` non-empty.
-- Every **successful** user turn (any status other than the error-from-trace-write case) has one JSONL trace line for its `trace_id`. Trace write failure → `error`, no successful audit claim.
+- Every user turn has one JSONL trace line for its `trace_id` (when the trace write succeeds; failure handling → stage 3.1).
 - Status/reason match `manuals/agent_scenarios.md` for the frozen cases.
 - No `compromise`; no LLM-authored `message` in S2.
-- Public `error` replies do not carry leftover search fields in `state`.
 
 ## Open points
 

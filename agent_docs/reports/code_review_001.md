@@ -194,3 +194,26 @@ Address **IMP-1..IMP-9** via @Coder (suggested order: IMP-1, IMP-6, IMP-3/4/5, I
 ## Fix pack opened (append-only)
 
 2026-10-11 — @Planner opened **fix_005** (`agent_docs/instructions/fix_005.md` + `tester_fix_005.md`) for user-approved CR-001 items (IMP-1…6, NICE-1…3/5, IMP-9 scoped). Deferred: IMP-7/NICE-4 → `drafts/tickets/s3_1_deploy.md`; IMP-8 → `drafts/tickets/s3_clarify_noscript_and_ui.md`. Findings above unchanged.
+
+## Final destinations (append-only, 2026-10-13, @Planner)
+
+User decision 2026-10-13: `fix_005` rewritten to an **API-only** scope (2 commits); agent items moved out. Findings above unchanged.
+
+| Item | Destination | State |
+|---|---|---|
+| IMP-1 error-path memory reset | ticket `drafts/tickets/s4_agent_cleanup_cr001.md` (after deploy, D-028) | open |
+| IMP-2 trace write failure → `error` | stage 3.1 logging (parent forwards to the 3.1 planner) | open |
+| IMP-3 card enrichment placeholders | `fix_005` commit 1 | INSTRUCTIONS_READY |
+| IMP-4 snapshot: API part (no fallback, failure → no link + log) | `fix_005` commit 1 | INSTRUCTIONS_READY |
+| IMP-4 snapshot: agent part (full vs public ids) | ticket `s4_agent_cleanup_cr001` | open |
+| IMP-5 `db_price_range` narrow catch | `fix_005` commit 1 | INSTRUCTIONS_READY |
+| IMP-6 `availability_order` on the agent tool path | ticket `s4_agent_cleanup_cr001` | open |
+| IMP-7 traces/results bearer secrets | stage 3.1 deploy (`s3_1_deploy.md`) | open |
+| IMP-8 noscript clarify facets | `fix_006` | done |
+| IMP-9 Russian docstrings — `src/api/` | `fix_005` commit 2 | INSTRUCTIONS_READY |
+| IMP-9 Russian docstrings — `src/agent/` | ticket `s4_agent_cleanup_cr001` | open |
+| NICE-1 LLM retry classification | commit `efa325e` | done |
+| NICE-2 split `routes_chat.py` | `fix_005` commit 2 | INSTRUCTIONS_READY |
+| NICE-3 unused `OptionItem` | ticket `s4_agent_cleanup_cr001` | open |
+| NICE-4 cookie `Secure` / CSRF | stage 3.1 deploy (`s3_1_deploy.md`) | open |
+| NICE-5 availability order literal in `chat_view` | `fix_005` commit 1 | INSTRUCTIONS_READY |

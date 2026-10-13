@@ -1,6 +1,6 @@
 # Contract: tools_api
 
-Status: STABLE (S1 `TEST_PASS` 2026-10-09, 409 tests, `agent_docs/reports/test_1.md`); CR-001 amendment 2026-10-11 (ToolContext `availability_order`).
+Status: STABLE (S1 `TEST_PASS` 2026-10-09, 409 tests, `agent_docs/reports/test_1.md`).
 Changelog:
 - Architect v3 draft.
 - S1 pass 1 (2026-10-08): `search_products` with nearest match, cards, text match.
@@ -9,7 +9,7 @@ Changelog:
 - S1 amendment 1 (2026-10-09, user decision after test_1): uniform `invalid` shape — every key present; unknown scalars (`count`, `truncated`, `product_count`, `label`) = `null`, collections empty (§ Invalid result shape).
 - STABLE (2026-10-09): implemented and tested in S1. Clarified from fixes D-1…D-4: non-finite or float-overflowing numbers → `bad_type` (results are strict JSON, no NaN/Infinity); price `bad_type` allowed = `["number >= 0"]`; `limit` ≤ 2**63 − 1 (SQLite INTEGER) else `bad_arg`; unknown tool → `{status, errors}` only (no tool shape).
 - S4 T1 (2026-10-11, `TEST_PASS`, report `test_4_t1.md`): § Non-tool lookups — `skus_by_ids` / `products_by_ids` in `src/catalog/lookup.py`; not in `tool_schemas` / `run_tool`; agent snapshot unchanged (D-028).
-- CR-001 / fix_005 (2026-10-11): optional `ToolContext.availability_order` passed through to `get_products` (agent config); default order unchanged when unset.
+- CR-001 / fix_005 (2026-10-11) — **withdrawn 2026-10-13**: `ToolContext.availability_order` (IMP-6) → ticket `drafts/tickets/s4_agent_cleanup_cr001.md`; not implemented, text below describes the current code.
 
 - Purpose: what the agent (S2) can ask the catalog; eval (S4) replays gold tool calls through the same dispatcher. The LLM never writes SQL (D-009); product ids in replies come only from `get_products`; links and cards are built by the backend (S3). Non-tool lookups enrich ids for eval / UI without exposing them to the LLM.
 - Producer: `src/catalog/filters.py` (`get_all_filters`, `category_list`), `src/catalog/executor.py`, `src/catalog/tools.py` (`tool_schemas`, `run_tool`), `src/catalog/lookup.py` (`skus_by_ids`, `products_by_ids`). Consumers: agent (S2, tools only), api/web (S3), eval (S4), `dev.catalog_build taxonomy` (snapshot file).
@@ -77,12 +77,12 @@ Args: common + `limit` (optional int ≥ 1; absent → all ids). Result:
 ```
 
 - `status`: `found` | `not_found` (`ids: []`) | `invalid`.
-- `ids` = `products.id` (internal DB id, stable across re-imports); order: availability ranks from `availability_order`, then price asc, then id. Default order when unset: `in_stock` → `on_order` → `out_of_stock` (`catalog.query.DEFAULT_AVAILABILITY_ORDER`). Agent runtime supplies `config/agent.yaml` `availability_order` via `ToolContext` (see below). `truncated` = `count > len(ids)`.
+- `ids` = `products.id` (internal DB id, stable across re-imports); order: availability ranks from `availability_order`, then price asc, then id. The agent tool path uses the executor default `in_stock` → `on_order` → `out_of_stock` (`catalog.query.DEFAULT_AVAILABILITY_ORDER`); `config/agent.yaml` `availability_order` is applied only by the API results snapshot (`chat_api`) — wiring it into `get_products` → ticket `s4_agent_cleanup_cr001` (IMP-6). `truncated` = `count > len(ids)`.
 
 ## Dispatcher and schemas
 
 - `run_tool(name, args, ctx) -> dict`: `args` dict or JSON string; `ctx` = session factory + current taxonomy/`get_all_filters` output + optional ordering; JSON-serialisable result; never raises for bad input (unknown tool, bad JSON, wrong arg types, validator errors → `status: invalid`); DB faults raise.
-- `ToolContext` fields (logical): `session_factory`, `taxonomy`, and optional `availability_order: Sequence[str] | None`. When `availability_order` is set (non-empty), `run_tool` → `get_products` passes it to the executor; when `None` / omitted, executor default applies. Other tools ignore the field.
+- `ToolContext` fields (logical): `session_factory`, `taxonomy`.
 - `tool_schemas(filters_json, category=None) -> list[dict]` (OpenAI function-calling format `{"type": "function", "function": {"name", "description", "parameters"}}`): without category → `filters_by_category` (`category` enum = slugs); with category → `search_with_filters`, `get_options`, `get_products`, where `filters.properties` = that category's keys, each an object of its `ops` (`$eq`: enum of values, or number for `num`; `$in`: array of the same, `minItems: 1`; `$gte` / `$lte`: number); `additionalProperties: false`; descriptions in English, short.
 
 ## Invalid result shape (amendment 1)

@@ -1,10 +1,11 @@
 # Contract: chat_api
 
-Status: REFINED in stage S3 (2026-10-11); S3 UI pack fix_006 (2026-10-12); fix_008 chip toggles / category label / console logging (2026-10-13); CR-001 fix_005 (2026-10-11). Awaiting TEST_PASS on fix packs → STABLE.
+Status: REFINED in stage S3 (2026-10-11); S3 UI pack fix_006 (2026-10-12); fix_008 chip toggles / category label / console logging (2026-10-13); CR-001 fix_005 API-only (rev 2026-10-13). Awaiting TEST_PASS on fix_005 → STABLE.
 Changelog:
 - S3 Phase A (2026-10-11): channel-agnostic ChatService; HTML form + JSON; memory sessions; hints; traces; cards enrichment (ticket).
 - S3 Phase B (2026-10-11): locked PRG 303; hints.filters simplified shape; JSON returns `trace_id` only; cards soft-fail.
-- CR-001 / fix_005 (2026-10-11): results snapshot from stored full ids (no soft re-query); per-id card placeholders; price_range expected-only catch; view-service extraction.
+- CR-001 / fix_005 (2026-10-11, superseded 2026-10-13): stored-full-ids snapshot design → moved to ticket `s4_agent_cleanup_cr001` (agent part of IMP-4).
+- CR-001 / fix_005 rev (2026-10-13, user decision, API-only): per-id card placeholders `not_found` / `unavailable` (no HTTP 500 for a missing card); results snapshot keeps the re-query but has no fallback — failure → no token / no link + error log; `db_price_range` catches `ValueError` (fallback) and `SQLAlchemyError` (log) only; snapshot `availability_order` from agent config only; `routes_chat.py` split into route modules (§ Route modules).
 - S3 UI pack / fix_006 (2026-10-12): clarify facets = submit buttons of a POST form (noscript, IMP-8) + JS compose; «Уже учтено» chips cancel → `убери фильтр «…»` text; header «Прайс» link; config `price_list_url` (no local file route — user 2026-10-12).
 - fix_006 Amendment A1 (2026-10-12): status line + «Уже учтено» chips (+ «×», empty state) render only while `SessionState.phase == "search"` (latest reply `clarify`); hidden after `results` — the next query is a new search (`agent_reply` § State). Closes DEF-006-1 as expected behaviour.
 - fix_008 (2026-10-13, user decisions): (A) «Уже учтено» chips = checkbox toggles `remove_filter=<key>` inside the main chat form; removal applied by `ChatService` to the stored `SessionState.applied` before `handle_turn`, only on Submit with text; JSON twin `remove_filters: list[str]`; `убери фильтр «…»` text / `remove_text` / `data-remove-phrase` / separate chips form removed. (B) assistant `ChatMessage.category_label` (taxonomy label of `reply.category`). (C) app console logging at `LOG_LEVEL` (default INFO) on startup.
@@ -26,7 +27,7 @@ get_messages(channel: str, conversation_id: str) -> list[ChatMessage]
 
 - `channel`: `"web"` now; other values reserved (e.g. `"telegram"`).
 - Loads/creates `SessionState`, calls `handle_turn(text, session, runtime)`, persists updated state + visible history, enriches product ids → cards, optionally attaches a trace summary for the HTML path.
-- **Persistence (fix_005):** after `handle_turn`, keep the **in-memory** `SessionState` (including full ordered `ids` for results) — do not rebuild solely from a compact public `AgentReply.state` that omits long id lists (`agent_reply` § Full vs public ids).
+- Persistence: after `handle_turn` the stored state is `SessionState.model_validate(reply.state)` (full-id persistence → ticket `s4_agent_cleanup_cr001`).
 - Input text is always plain user text (typed or built from a clarify button label). No structured choice payload.
 
 ### ChatTurnResult (logical shape)
@@ -43,38 +44,46 @@ get_messages(channel: str, conversation_id: str) -> list[ChatMessage]
 }
 ```
 
-- `cards` / per-message `cards`: see § Card enrichment. Length aligns with requested product ids when enrichment runs (placeholders for missing ids); empty only when there are no product ids.
+- `cards` / per-message `cards`: see § Card enrichment. One entry per product id (capped at `max_results`), same order; a card is either a real card or a placeholder `{"id", "placeholder"}`; empty only when there are no product ids.
 - `hints.filters`: empty unless session is in search phase with a category; shape **locked** — `[{key, label, values: [{value, count}]}]` (from last `options` or simplified taxonomy).
 - `messages`: last N turns (`max_history_messages` from `config/web.yaml`).
 - `messages[].category_label` (fix_008): on **assistant** messages = taxonomy `label` of `reply.category` (e.g. `"Процессоры"`); `null` for user messages, when `reply.category` is null, or when the slug is not in the taxonomy. `reply` (`AgentReply`) is unchanged — `reply.category` stays the slug. The same label is used inside `reply.message` (`agent_reply` § Message templates).
 
 ## Card enrichment (CR-001 / fix_005)
 
-Producer: `src/api/cards_enrich.py` (+ optional tiny helper in `src/catalog/cards.py` / lookup). Consumers: ChatService, results-table row builder.
+Producer: `src/api/cards_enrich.py` over `catalog.cards.cards_by_ids` (unchanged; all-or-nothing `LookupError` for eval callers). Consumers: ChatService (chat cards), results snapshot (table rows).
 
-| Case | Behaviour |
-|---|---|
-| Ticket / module missing (`ImportError`) | Soft-fail: per-id placeholders with Russian copy **«карточка недоступна»** (or equivalent field the template already uses). Log at info. **Not** HTTP 500. |
-| Individual id missing / soft-deleted | Soft-fail **per id**: found cards render; missing ids become placeholders **«карточка не найдена»**. Log the specific missing ids. **Not** HTTP 500. Must **not** treat “any missing ⇒ empty list” (`LookupError` on the whole batch as silent `[]`). |
-| Unexpected DB / engine / programming errors | Do **not** mask as empty cards. Log at exception level and **fail the turn** / re-raise (route → 500 or agent `error` path as appropriate). |
+- `load_cards(session_factory, ids)`: one batch `cards_by_ids`; on `LookupError` → warning log, then per-id `cards_by_ids(session, [id])`, missing id → placeholder `not_found`. Returns one entry per id, input order. `SQLAlchemyError` and other exceptions propagate.
+- `enrich_cards(session_factory, ids)` (chat): `load_cards`; `SQLAlchemyError` → `logger.exception` (with ids) and every id → placeholder `unavailable`. Other exceptions propagate (no `except Exception`).
 
-`products_by_ids` / `cards_by_ids` may still raise `LookupError` for all-or-nothing callers (eval); UI enrich must use a partial path (loop, or a helper that returns found+missing).
+Placeholder card (JSON `cards[]` and `messages[].cards[]`): exactly `{"id": <int>, "placeholder": "not_found" | "unavailable"}`; real cards never carry `placeholder`.
+
+| Case | Behaviour | UI |
+|---|---|---|
+| Id unknown / soft-deleted | found cards render; that id → `not_found`; warning log with ids; HTTP 200 | «Товар #id» + «карточка не найдена» |
+| DB error (`SQLAlchemyError`) while loading cards | all ids → `unavailable`; `logger.exception`; HTTP 200 | «Товар #id» + «карточка недоступна» |
+| Other errors (programming, broken `config/cards.yaml`) | propagate → generic 500 (§ Errors) | — |
 
 ## Results snapshot (CR-001 / fix_005)
 
-When a `results` turn warrants an HTML table (`results_table_min_count` / shown vs count — unchanged gating):
+When a `results` turn warrants an HTML table (`results_table_min_count` / shown vs count — unchanged gating), the API re-queries ids: `find_product_ids(category, applied, availability_order, limit=min(count, results_snapshot_max_rows))` → `load_cards` → table rows (placeholder card → row name `Товар #id — карточка не найдена|недоступна`).
 
-1. Build rows from the **stored full ordered id list** in session memory (`SessionState.ids` after agent deliver, capped by `results_snapshot_max_rows`).
-2. Enrich those ids to table rows (same card projection / placeholders as chat).
-3. **Forbidden:** re-query via `find_product_ids` / second `get_products` as a soft-fallback; silent truncated fallback to chat-cap cards when the full list is missing or fetch failed.
-4. If the agent could not populate the full id list → the turn is already `error` (agent contract); do not invent a partial snapshot from chat cards alone.
-5. `availability_order` for any remaining catalog id ordering comes from **agent config** only — no duplicated literal default in `chat_view` (import `DEFAULT_AVAILABILITY_ORDER` only if a local default is unavoidable; prefer threading agent order).
-
-Internal helpers may move from `routes_chat.py` into `ChatService` or a dedicated view-service module (`chat_view` / new module under `src/api/`) — HTTP paths and PRG behaviour unchanged.
+- `availability_order` = `config/agent.yaml` `availability_order` (runtime `AgentConfig`); no default literal in `src/api/`.
+- **Failure = no table** (user 2026-10-13): no category, `SQLAlchemyError` / `ValueError` from the re-query or card load, or zero ids → `logger.exception` / warning (category + filter **keys** only), nothing stored, no `results_token`, no «Открыть все …» link. The chat turn is unaffected (status `results`, chat cards, «показано N из M»). No fallback rows from chat cards / public `products`.
+- Other exceptions propagate (generic 500).
+- Full-id storage in the session instead of the re-query → ticket `s4_agent_cleanup_cr001` (agent part of IMP-4).
 
 ### `db_price_range` (status line)
 
-Catch **expected** validation / bad-filter errors only (`ValueError` and documented filter validation types). Unexpected exceptions: log at **exception** level; omit price bounds from the status line without masking the failure as a quiet info-level “no price”.
+Two attempts: applied filters, then `{}` when filters are non-empty.
+
+- `ValueError` (filter validation in `catalog.query`, e.g. stub keys) → info log, next attempt (documented fallback to the category-wide range).
+- `SQLAlchemyError` → `logger.exception`, return `None` at once (status line without «по цене»).
+- Other exceptions propagate.
+
+### Route modules (fix_005, NICE-2)
+
+`src/api/routes_chat.py` is an aggregator `router` (imported by `main.py`) that includes `routes_html.py` (`GET /`, `POST /`, `POST /session/reset`), `routes_json.py` (`GET /health`, `POST /v1/chat`, `POST /v1/session/reset`, `GET /v1/hints`), `routes_results.py` (`GET /results/{token}`, `GET /v1/traces/{trace_id}`). Shared helpers: `http_common.py` (cookie, app.state accessors, busy response), `chat_page.py` (HTML page context), `results_snapshot.py` (store snapshot + token). Paths, methods and route names (`chat_get`, `chat_post`, `chat_json`, `session_reset`, `session_reset_html`, `hints`, `get_trace`, `results_table`, `health`) are unchanged.
 
 ## HTTP
 
@@ -164,16 +173,16 @@ Read-only scan of `data/traces/*.jsonl`. No secrets. Compact `result` (ids trunc
 | `results_snapshot_ttl_seconds` | in-memory snapshot TTL | `7200` |
 | `results_snapshot_max_entries` | max snapshots kept | `64` |
 | `results_table_page_size` | HTML table page size | `20` |
-| `results_snapshot_max_rows` | max ids for full results list / agent full-id fetch | `500` |
+| `results_snapshot_max_rows` | max ids re-queried for the results table snapshot | `500` |
 | `price_list_url` | external price-list link in the header (`http(s)://` only; `""` = off) | `""` in code; repo `web.yaml` = Google Sheets copy (user 2026-10-11) |
-No API keys in this file. `results_snapshot_max_rows` is also read by the agent runtime (threaded at app wiring) so deliver/`_ensure_products` can fetch the full ordered list without a second API-layer query.
+No API keys in this file.
 
 ## Success check
 
 - Every public `AgentReply.status` reachable via TestClient + FakeLLM and rendered in HTML without exception.
 - Clarify form submit equals typing the same string (same `handle_turn` path).
-- Product ids in replies ⊂ DB; cards match ticket projection when available; missing ids show placeholders, not 500 / empty list.
-- Results table pagination uses stored full ids; no soft re-query fallback.
+- Product ids in replies ⊂ DB; cards match ticket projection when available; missing ids → `not_found` placeholders, DB error → `unavailable` placeholders; never 500 / empty list for a missing card.
+- Results table paginates the re-queried snapshot; on snapshot failure there is no token / link and the error is logged (no fallback rows).
 - Trace endpoint returns the line for a turn just completed (when trace write succeeded).
 - Reset clears agent state and history.
 
