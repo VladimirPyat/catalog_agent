@@ -14,6 +14,20 @@ With «процессор интел» the filter is valid, `get_options` is cal
 
 Note: allowed values are already in the tool JSON schema (`enum` per attribute, `src/catalog/tools.py::_value_schema`), but providers do not enforce `enum` in non-strict mode, so the model can still send a value outside the list.
 
+## Live check (2026-10-13, qwen dual, 2 reps per query; `data/tmp/invalid_values.log`)
+
+| Query | qwen-flash | qwen-plus |
+|---|---|---|
+| процессор байкал | 2/2 sends `model=Байкал` (invalid) → `get_options keys=[model]` → facets «Модель» only | 2/2 searches `{}` directly → full facet set |
+| процессор эльбрус | 2/2 sends `brand=Elbrus` (invalid); rep1 ends `clarify/rephrase` with **no count and no facets**; rep2 facets narrowed to 3 keys | 2/2 `{}` → full facet set |
+| процессор intel байкал | 2/2 Intel applied, Байкал silently dropped; facets narrowed to 3 keys | 2/2 Intel applied, Байкал silently dropped; full facets |
+| видеокарта matrox | 1/2 sends `brand=Matrox` (invalid), facets «Производитель» only | 2/2 sends `brand=Matrox` first, then recovers with `{}`; rep2 facets narrowed to 3 keys |
+| видеокарта ati | 2/2 `gpu_vendor=AMD`, 7 results (correct: ATI = legacy AMD) | same |
+
+Conclusions: flash sends values outside the enum in ~60% of these queries, plus less often but not never (Matrox). Narrowed facets come from the model's `keys` choice in both models. Nobody tells the user that a value was dropped. Parts 1–3 below are needed regardless of the model.
+
+Eval cases added (draft dataset, gold = desired behaviour after this ticket): e059 «процессор эльбрус до 10000» (only price applies, results), e060 «видеокарта ati» (gpu_vendor=AMD, results), e061 «видеокарта matrox до 7000» (only price, too_many), e062 «процессор intel байкал до 20000» (mixed valid/invalid, too_many), e063 «процессор байкал до 8000» (only price, results; price added because bare «процессор байкал» = 62 rows, outside the dataset too_many band 11..25). The ignored-value note and the full facet set are not scored by `dev/eval` yet — check by hand or extend the scorer with this ticket.
+
 ## Desired behaviour (user, 2026-10-13)
 
 Handle in code, not in the prompt:

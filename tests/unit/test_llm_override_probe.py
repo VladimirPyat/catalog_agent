@@ -151,7 +151,7 @@ class FakeSDK:
 @pytest.fixture
 def fake_sdk(monkeypatch: pytest.MonkeyPatch) -> type[FakeSDK]:
     FakeSDK.instances = []
-    FakeSDK.listed = ["gpt-4o-mini", "gpt-4o"]
+    FakeSDK.listed = ["gpt-4.1", "gpt-4o"]
     FakeSDK.list_exc = None
     monkeypatch.setattr(probe, "OpenAI", FakeSDK)
     monkeypatch.setenv("OPENAI_API_KEY", FAKE_KEY)
@@ -188,7 +188,7 @@ def test_probe_ok(
     out, err = capsys.readouterr()
     line = _assert_one_line_no_secret(out, err)
     assert line.endswith(" ok")
-    assert "provider=openai" in line and "model=gpt-4o-mini" in line
+    assert "provider=openai" in line and "model=gpt-4.1" in line
     sdk = fake_sdk.instances[0]
     assert sdk.kwargs["max_retries"] == 0
     assert sdk.kwargs["timeout"] == probe.DEFAULT_TIMEOUT_SECONDS
@@ -209,7 +209,7 @@ def test_probe_models_prefix(
     fake_sdk: type[FakeSDK], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Gemini-style `models/<id>` listing counts as listed."""
-    fake_sdk.listed = ["models/gpt-4o-mini"]
+    fake_sdk.listed = ["models/gpt-4.1"]
     _patch_complete(monkeypatch, '{"ok": true}')
     assert probe.main(["openai"]) == 0
     capsys.readouterr()

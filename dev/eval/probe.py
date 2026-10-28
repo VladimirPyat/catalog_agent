@@ -196,14 +196,14 @@ def probe_provider(provider: str, *, model: str | None = None) -> ProbeResult:
             "tools": tools,
             "tool_choice": "auto",
             "temperature": 0,
-            "max_tokens": 64,
+            # Reasoning models (gpt-oss, nemotron) spend tokens on thinking before the call.
+            "max_tokens": 512,
         }
         response = client.chat.completions.create(**kwargs)
         msg = response.choices[0].message
-        called = bool(getattr(msg, "tool_calls", None))
-        result.tool_call_ok = called or bool(msg.content)
+        result.tool_call_ok = bool(getattr(msg, "tool_calls", None))
         if not result.tool_call_ok:
-            result.error = "no tool_calls and empty content"
+            result.error = "no tool_calls" + (" (text reply only)" if msg.content else "")
     except Exception as exc:  # noqa: BLE001
         result.error = f"tool_call: {type(exc).__name__}: {exc}"
     return result

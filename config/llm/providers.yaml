@@ -2,15 +2,15 @@
 providers:
   openai:
     base_url: https://api.openai.com/v1
-    default_model: gpt-4o-mini
+    default_model: gpt-4.1
     api_key_env: OPENAI_API_KEY
   nvidia:
     base_url: https://integrate.api.nvidia.com/v1
-    default_model: meta/llama-3.1-70b-instruct
+    default_model: openai/gpt-oss-20b
     api_key_env: NVIDIA_API_KEY
   gemini:
     base_url: https://generativelanguage.googleapis.com/v1beta/openai/
-    default_model: gemini-2.0-flash
+    default_model: gemini-2.5-flash
     api_key_env: GEMINI_API_KEY
   qwen:
     base_url: https://dashscope-intl.aliyuncs.com/compatible-mode/v1

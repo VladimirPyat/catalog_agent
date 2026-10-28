@@ -58,7 +58,7 @@
 
    Проверка: `git remote -v` показывает `origin`.
 
-2. На сервере создайте ключ только для чтения репозитория (deploy key):
+2. **Только для приватного репозитория.** Публичный репозиторий клонируется и обновляется по HTTPS без ключа (`git clone https://github.com/<you>/<repo>.git`) — этот шаг пропустите. Для приватного на сервере создайте ключ только для чтения репозитория (deploy key):
 
    ```bash
    ssh-keygen -t ed25519 -f ~/.ssh/github_deploy -N "" -C "catalog-agent deploy key"
@@ -140,7 +140,17 @@ git pull --ff-only && docker compose up -d --build
    ssh-keygen -t ed25519 -f deploy_actions -N "" -C "github actions deploy"
    ```
 
-   Публичную часть (`deploy_actions.pub`) допишите на сервере в `~/.ssh/authorized_keys` пользователя деплоя.
+   Публичную часть (`deploy_actions.pub`) допишите на сервере в `~/.ssh/authorized_keys` пользователя деплоя (проще всего: `ssh-copy-id -i deploy_actions.pub <user>@193.228.139.99`).
+
+   **Вариант проще — сгенерировать прямо на сервере**, под пользователем деплоя (тем, что в группе `docker`):
+
+   ```bash
+   ssh-keygen -t ed25519 -f ~/.ssh/deploy_actions -N "" -C "github actions deploy"
+   cat ~/.ssh/deploy_actions.pub >> ~/.ssh/authorized_keys
+   cat ~/.ssh/deploy_actions     # целиком, с BEGIN/END — в секрет DEPLOY_SSH_KEY
+   ```
+
+   После сохранения секрета уберите приватный файл с сервера (`mkdir -p ~/.trash && mv ~/.ssh/deploy_actions ~/.trash/`): ключ для входа на этот же сервер хранить на нём незачем.
 
 2. В репозитории: Settings → Secrets and variables → Actions → New repository secret:
 
@@ -170,7 +180,7 @@ git pull --ff-only && docker compose up -d --build
 ## 8. Настройки прода
 
 - `config/web.prod.yaml` — лимит запросов (`daily_requests_per_ip`), счётчик в шапке (`show_quota_counter`), панель трассировки (`show_trace_panel`), JSON API (`json_api_enabled`), страницы `/docs` (`openapi_enabled`), `cookie_secure`. Меняется **только через git** (правка → commit → push → «Deploy»): отслеживаемые файлы на сервере не редактируйте, иначе `git pull --ff-only` откажет.
-- Модель: `default_model` нужного провайдера в `config/llm/providers.yaml` — тоже через git.
+- Модель: `default_model` нужного провайдера в `config/llm/providers.yaml` — тоже через git. Сейчас у openai это `gpt-4.1` (по eval точнее `gpt-4.1-mini` и не медленнее); локально без `LLM_PROVIDER` работает qwen с `qwen-flash`.
 - Провайдер: по умолчанию openai с откатом на qwen (задано в `compose.yaml`). Другой провайдер — `LLM_PREFER_PROVIDER=<имя>` в `.env` + `docker compose up -d`; ключ этого провайдера тоже должен быть в `.env`.
 - Уровень логов — `LOG_LEVEL` в `.env` (по умолчанию `INFO`) + `docker compose up -d`.
 
